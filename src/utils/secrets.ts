@@ -103,8 +103,13 @@ export function deriveRequiredSecrets(config: Config): SecretRequirement[] {
   return [...required.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function secretSetCommand(ci: CiProvider, name: string): string {
-  return ci === 'gitlab' ? `glab variable set ${name}` : `gh secret set ${name}`;
+/**
+ * Copy-paste command that sets one CI secret. `gh secret set` takes only the
+ * name as a positional argument (the value comes from --body or stdin), while
+ * `glab variable set` takes the value positionally (#78).
+ */
+export function secretSetExample(ci: CiProvider, name: string): string {
+  return ci === 'gitlab' ? `glab variable set ${name} "<value>"` : `gh secret set ${name} --body "<value>"`;
 }
 
 /** Non-optional secrets — the set every "required secrets" checklist should use. */
@@ -138,7 +143,7 @@ export function buildSetupMarkdown(
   ];
 
   for (const req of secrets) {
-    lines.push(`## ${req.name}${req.optional ? ' (optional)' : ''}`, '', req.description, '', '```sh', `${secretSetCommand(ci, req.name)} "<value>"`, '```', '');
+    lines.push(`## ${req.name}${req.optional ? ' (optional)' : ''}`, '', req.description, '', '```sh', secretSetExample(ci, req.name), '```', '');
   }
 
   for (const section of extraSections) {

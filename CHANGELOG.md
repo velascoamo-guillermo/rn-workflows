@@ -57,6 +57,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `SETUP.md` and the `generate`/`setup` secret checklists print
+  `gh secret set NAME --body "<value>"`; the old `gh secret set NAME "<value>"`
+  form is rejected by `gh` (#78).
+- `init` gives the staging profile `ios.exportMethod: app-store` when its
+  distribution includes `testflight` (was always `ad-hoc`, which App Store
+  Connect rejects), and warns when `firebase+testflight` share one export
+  (#70).
 - Single-app `generate` in a monorepo detects the package manager from the
   git root too: lockfile in the app dir, then at the root, then the
   `packageManager` field, then yarn. setup-node's `cache-dependency-path`

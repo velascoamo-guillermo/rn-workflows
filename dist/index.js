@@ -511,7 +511,7 @@ var init_default = defineCommand({
         message: "Build profiles to generate",
         options: [
           { value: "preview", label: "preview (android-only, firebase)" },
-          { value: "staging", label: "staging (android+ios, ad-hoc)" },
+          { value: "staging", label: "staging (android+ios; ad-hoc, app-store with TestFlight)" },
           { value: "production", label: "production (android+ios, store)" }
         ],
         initialValues: ["preview", "production"],
@@ -536,11 +536,15 @@ var init_default = defineCommand({
       };
     }
     if (profiles.includes("staging")) {
+      const toTestflight = distributions.includes("testflight");
+      if (toTestflight && distributions.includes("firebase")) {
+        p.log.warn("staging ships iOS to TestFlight and Firebase with one export: it uses app-store, which Firebase App Distribution testers cannot install. Split Firebase iOS into its own profile with ios.exportMethod: ad-hoc if you need both.");
+      }
       build.staging = {
         platform: "all",
         distribution: previewDist,
         android: { buildType: "apk" },
-        ios: { exportMethod: "ad-hoc" }
+        ios: { exportMethod: toTestflight ? "app-store" : "ad-hoc" }
       };
     }
     if (profiles.includes("production")) {
@@ -1395,8 +1399,8 @@ function deriveRequiredSecrets(config) {
   }
   return [...required.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
-function secretSetCommand(ci, name) {
-  return ci === "gitlab" ? `glab variable set ${name}` : `gh secret set ${name}`;
+function secretSetExample(ci, name) {
+  return ci === "gitlab" ? `glab variable set ${name} "<value>"` : `gh secret set ${name} --body "<value>"`;
 }
 function requiredOnly(secrets) {
   return secrets.filter((s) => !s.optional);
@@ -1415,7 +1419,7 @@ function buildSetupMarkdown(secrets, ci, extraSections = []) {
     ""
   ];
   for (const req of secrets) {
-    lines.push(`## ${req.name}${req.optional ? " (optional)" : ""}`, "", req.description, "", "```sh", `${secretSetCommand(ci, req.name)} "<value>"`, "```", "");
+    lines.push(`## ${req.name}${req.optional ? " (optional)" : ""}`, "", req.description, "", "```sh", secretSetExample(ci, req.name), "```", "");
   }
   for (const section of extraSections) {
     if (section)
@@ -1484,7 +1488,7 @@ function writeFiles(files, { outDir, dryRun, secretsSummary }) {
     if (required.length > 0) {
       p2.log.info(`Required CI secrets (${required.length}) — see SETUP.md for details:`);
       for (const req of required) {
-        p2.log.step(`${secretSetCommand(ci, req.name)} "<value>"`);
+        p2.log.step(secretSetExample(ci, req.name));
       }
       p2.log.info("See SETUP.md for details. `rn-workflows setup` can collect and upload some of these for you.");
     }
@@ -2008,7 +2012,7 @@ function makeSecretsStep() {
       }
       p5.log.warn(`${missing.length} required secret(s) were not collected — set them manually:`);
       for (const name of missing) {
-        p5.log.step(`${secretSetCommand(ctx.config.ci, name)} "<value>"`);
+        p5.log.step(secretSetExample(ctx.config.ci, name));
       }
       return {
         skipped: false,

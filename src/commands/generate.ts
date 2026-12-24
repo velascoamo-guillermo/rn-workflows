@@ -35,7 +35,7 @@ import {
   buildSetupMarkdown,
   deriveRequiredSecrets,
   requiredOnly,
-  secretSetCommand,
+  secretSetExample,
   SETUP_MD_GENERATED_MARKER,
 } from '../utils/secrets.ts';
 import { detectPackageManager } from '../utils/package-manager.ts';
@@ -64,7 +64,7 @@ function writeFiles(files: GeneratedFile[], { outDir, dryRun, secretsSummary }: 
     if (required.length > 0) {
       p.log.info(`Required CI secrets (${required.length}) — see SETUP.md for details:`);
       for (const req of required) {
-        p.log.step(`${secretSetCommand(ci, req.name)} "<value>"`);
+        p.log.step(secretSetExample(ci, req.name));
       }
       p.log.info('See SETUP.md for details. `rn-workflows setup` can collect and upload some of these for you.');
     }

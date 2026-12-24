@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { buildSetupMarkdown, deriveRequiredSecrets, secretSetCommand } from '../src/utils/secrets.ts';
+import { buildSetupMarkdown, deriveRequiredSecrets, secretSetExample } from '../src/utils/secrets.ts';
 import type { Config } from '../src/config/types.ts';
 
 function names(config: Config): string[] {
@@ -155,12 +155,18 @@ describe('buildSetupMarkdown', () => {
   });
 });
 
-describe('secretSetCommand', () => {
-  it('uses gh for github-actions', () => {
-    expect(secretSetCommand('github-actions', 'FOO')).toBe('gh secret set FOO');
+describe('secretSetExample', () => {
+  it('passes the value with --body for github-actions (gh takes only the name as a positional arg)', () => {
+    expect(secretSetExample('github-actions', 'FOO')).toBe('gh secret set FOO --body "<value>"');
   });
 
-  it('uses glab for gitlab', () => {
-    expect(secretSetCommand('gitlab', 'FOO')).toBe('glab variable set FOO');
+  it('keeps the positional value for gitlab', () => {
+    expect(secretSetExample('gitlab', 'FOO')).toBe('glab variable set FOO "<value>"');
+  });
+
+  it('SETUP.md for github-actions never prints a positional value to gh secret set', () => {
+    const md = buildSetupMarkdown([{ name: 'FOO', description: 'd', optional: false }], 'github-actions');
+    expect(md).toContain('gh secret set FOO --body "<value>"');
+    expect(md).not.toMatch(/gh secret set FOO "<value>"/);
   });
 });

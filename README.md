@@ -173,7 +173,7 @@ Combine multiple targets with `+`, e.g. `testflight+firebase`.
 
 iOS jobs also require `MATCH_PASSWORD` and `MATCH_GIT_URL` for code signing via [fastlane match](https://docs.fastlane.tools/actions/match/).
 
-> The table above is a general reference. `generate` now also prints the exact secrets *your* config needs — with ready `gh secret set NAME` (or `glab variable set NAME` for `ci: gitlab`) one-liners — and writes a `SETUP.md` next to `fastlane/` with the same list plus what each secret is and where to get it. `SETUP.md` is skipped when a config needs zero secrets. `rn-workflows setup` can collect and upload most of them for you.
+> The table above is a general reference. `generate` now also prints the exact secrets *your* config needs — with ready `gh secret set NAME --body "<value>"` (or `glab variable set NAME "<value>"` for `ci: gitlab`) one-liners — and writes a `SETUP.md` next to `fastlane/` with the same list plus what each secret is and where to get it. `SETUP.md` is skipped when a config needs zero secrets. `rn-workflows setup` can collect and upload most of them for you.
 
 ## Generated files
 
@@ -227,8 +227,8 @@ or its test suite can automate away.
 
 To confirm a release lane really ships:
 
-1. Set every secret `SETUP.md` lists as required (`gh secret set NAME "<value>"`
-   for GitHub Actions, `glab variable set NAME` for GitLab).
+1. Set every secret `SETUP.md` lists as required (`gh secret set NAME --body "<value>"`
+   for GitHub Actions, `glab variable set NAME "<value>"` for GitLab).
 2. Trigger the workflow the way `build.<profile>` is wired to run — push to the
    matching branch, push a tag, or `gh workflow run rn-<profile>.yml` /
    `workflow_dispatch` (`glab ci run` on GitLab).

@@ -52,10 +52,10 @@ describe('generate CI secrets summary + SETUP.md (CLI)', () => {
       const content = readFileSync(setupPath, 'utf8');
       expect(content).toContain('FIREBASE_APP_ID_ANDROID');
       expect(content).toContain('FIREBASE_SERVICE_ACCOUNT_JSON');
-      expect(content).toContain('gh secret set FIREBASE_APP_ID_ANDROID');
+      expect(content).toContain('gh secret set FIREBASE_APP_ID_ANDROID --body "<value>"');
 
       expect(output).toContain('Required CI secrets');
-      expect(output).toContain('gh secret set FIREBASE_APP_ID_ANDROID');
+      expect(output).toContain('gh secret set FIREBASE_APP_ID_ANDROID --body "<value>"');
       expect(output).toContain('rn-workflows setup');
     } finally {
       rmSync(root, { recursive: true, force: true });

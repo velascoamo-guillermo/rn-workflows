@@ -124,8 +124,20 @@ export function joinIf(...conditions: (string | false | undefined)[]): string {
   return joined.startsWith('!') ? `\${{ ${joined} }}` : joined;
 }
 
+/** jq: bind `$files` from a NUL-separated `git diff --name-only -z` in `$changed`. */
+const CHANGED_FILES_JQ = '($changed | split("\\u0000") | map(select(length > 0))) as $files';
+
+/**
+ * jq: true when any of `$files` is under one of the trigger path prefixes
+ * ('' = any file). The only definition of "a change touches this leg", used
+ * by both the matrix "Select legs" step and the promote guard.
+ */
+export function anyFileUnder(prefixesExpr: string): string {
+  return `([${prefixesExpr}[] as $p | $files[] | select($p == "" or startswith($p))] | length > 0)`;
+}
+
 export function renderTemplate(relPath: string, data: Record<string, unknown>): string {
   const tpl = resolveTemplate(relPath);
-  const helpers = { rubyString, rubySymbol, yamlScalar, yamlSingleQuoted, joinIf };
+  const helpers = { rubyString, rubySymbol, yamlScalar, yamlSingleQuoted, joinIf, anyFileUnder, changedFilesJq: CHANGED_FILES_JQ };
   return ejs.render(tpl.source, { ...helpers, ...data }, { rmWhitespace: false, filename: tpl.path });
 }

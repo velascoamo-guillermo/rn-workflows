@@ -129,12 +129,14 @@ jobs:
 
       - name: Export JS bundle (android)
         id: export
+        if: github.ref_type != 'tag'
         env:
           RNW_PLATFORM: android
         run: yarn expo export --platform "$RNW_PLATFORM" --output-dir dist
 
       - name: Package bundle
         id: package
+        if: github.ref_type != 'tag'
         run: |
           set -euo pipefail
           yarn expo config --type public --json > dist/expoconfig.json
@@ -144,13 +146,68 @@ jobs:
 
       - name: Compute update id
         id: update-id
+        if: github.ref_type != 'tag'
         run: |
           set -euo pipefail
           UPDATE_ID=$(node -e 'const h = require("crypto").createHash("sha256").update(require("fs").readFileSync("dist/metadata.json")).digest("hex"); console.log([h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join("-"))')
           echo "update_id=$UPDATE_ID" >> "$GITHUB_OUTPUT"
 
+      - name: Check this commit is safe to promote
+        id: fresh-direct
+        if: github.ref_type != 'tag'
+        env:
+          RNW_BRANCH: main
+          RNW_SCOPE: none
+        run: |
+          set -euo pipefail
+          skip() {
+            echo "::notice::$1 The staging upload and e2e stand."
+            echo "promote=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          if [ "\${GITHUB_REF:-}" != "refs/heads/$RNW_BRANCH" ]; then
+            skip "Not a run on branch $RNW_BRANCH (\${GITHUB_REF:-?}); skipping promote."
+          fi
+          rc=0
+          git ls-remote --exit-code origin "refs/heads/$RNW_BRANCH" > /dev/null || rc=$?
+          case "$rc" in
+            0) ;;
+            2) skip "origin has no branch $RNW_BRANCH; skipping promote." ;;
+            *) echo "::error::git ls-remote origin failed (exit $rc)"; exit "$rc" ;;
+          esac
+          REFSPEC="+refs/heads/$RNW_BRANCH:refs/remotes/origin/$RNW_BRANCH"
+          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+            git fetch -q --no-tags --unshallow origin "$REFSPEC"
+          else
+            git fetch -q --no-tags origin "$REFSPEC"
+          fi
+          TIP="refs/remotes/origin/$RNW_BRANCH"
+          rc=0
+          git merge-base --is-ancestor "$GITHUB_SHA" "$TIP" || rc=$?
+          case "$rc" in
+            0) ;;
+            1) skip "$GITHUB_SHA is not on origin/$RNW_BRANCH (history rewritten); skipping promote." ;;
+            *) echo "::error::git merge-base failed (exit $rc)"; exit "$rc" ;;
+          esac
+          if [ "$RNW_SCOPE" = "repo" ]; then
+            NEWER=$(git rev-list --max-count=1 "$GITHUB_SHA..$TIP")
+            if [ -n "$NEWER" ]; then
+              skip "A newer commit ($NEWER) is on $RNW_BRANCH; its run re-ships this leg, so skipping promote."
+            fi
+          elif [ "$RNW_SCOPE" = "legs" ]; then
+            # Net diff, like the change detection of the run that would re-ship.
+            HIT=$(git -c core.quotePath=false diff --no-renames --name-only -z "$GITHUB_SHA" "$TIP" \\
+              | jq -Rs --argjson paths "$RNW_PATHS" '. as $changed
+                | ($changed | split("\\u0000") | map(select(length > 0))) as $files
+                | ([$paths[] as $p | $files[] | select($p == "" or startswith($p))] | length > 0)')
+            if [ "$HIT" = "true" ]; then
+              skip "$RNW_BRANCH has newer changes under this app's paths; the run for them re-ships this leg, so skipping promote."
+            fi
+          fi
+          echo "promote=true" >> "$GITHUB_OUTPUT"
       - name: Upload OTA update
         id: upload
+        if: github.ref_type != 'tag' && steps.fresh-direct.outputs.promote == 'true'
         env:
           RNW_OTA_SERVER: 'https://ota.myapp.com'
           RNW_CHANNEL: production
@@ -191,12 +248,14 @@ jobs:
 
       - name: Export JS bundle (ios)
         id: export
+        if: github.ref_type != 'tag'
         env:
           RNW_PLATFORM: ios
         run: yarn expo export --platform "$RNW_PLATFORM" --output-dir dist
 
       - name: Package bundle
         id: package
+        if: github.ref_type != 'tag'
         run: |
           set -euo pipefail
           yarn expo config --type public --json > dist/expoconfig.json
@@ -206,13 +265,68 @@ jobs:
 
       - name: Compute update id
         id: update-id
+        if: github.ref_type != 'tag'
         run: |
           set -euo pipefail
           UPDATE_ID=$(node -e 'const h = require("crypto").createHash("sha256").update(require("fs").readFileSync("dist/metadata.json")).digest("hex"); console.log([h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join("-"))')
           echo "update_id=$UPDATE_ID" >> "$GITHUB_OUTPUT"
 
+      - name: Check this commit is safe to promote
+        id: fresh-direct
+        if: github.ref_type != 'tag'
+        env:
+          RNW_BRANCH: main
+          RNW_SCOPE: none
+        run: |
+          set -euo pipefail
+          skip() {
+            echo "::notice::$1 The staging upload and e2e stand."
+            echo "promote=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          if [ "\${GITHUB_REF:-}" != "refs/heads/$RNW_BRANCH" ]; then
+            skip "Not a run on branch $RNW_BRANCH (\${GITHUB_REF:-?}); skipping promote."
+          fi
+          rc=0
+          git ls-remote --exit-code origin "refs/heads/$RNW_BRANCH" > /dev/null || rc=$?
+          case "$rc" in
+            0) ;;
+            2) skip "origin has no branch $RNW_BRANCH; skipping promote." ;;
+            *) echo "::error::git ls-remote origin failed (exit $rc)"; exit "$rc" ;;
+          esac
+          REFSPEC="+refs/heads/$RNW_BRANCH:refs/remotes/origin/$RNW_BRANCH"
+          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+            git fetch -q --no-tags --unshallow origin "$REFSPEC"
+          else
+            git fetch -q --no-tags origin "$REFSPEC"
+          fi
+          TIP="refs/remotes/origin/$RNW_BRANCH"
+          rc=0
+          git merge-base --is-ancestor "$GITHUB_SHA" "$TIP" || rc=$?
+          case "$rc" in
+            0) ;;
+            1) skip "$GITHUB_SHA is not on origin/$RNW_BRANCH (history rewritten); skipping promote." ;;
+            *) echo "::error::git merge-base failed (exit $rc)"; exit "$rc" ;;
+          esac
+          if [ "$RNW_SCOPE" = "repo" ]; then
+            NEWER=$(git rev-list --max-count=1 "$GITHUB_SHA..$TIP")
+            if [ -n "$NEWER" ]; then
+              skip "A newer commit ($NEWER) is on $RNW_BRANCH; its run re-ships this leg, so skipping promote."
+            fi
+          elif [ "$RNW_SCOPE" = "legs" ]; then
+            # Net diff, like the change detection of the run that would re-ship.
+            HIT=$(git -c core.quotePath=false diff --no-renames --name-only -z "$GITHUB_SHA" "$TIP" \\
+              | jq -Rs --argjson paths "$RNW_PATHS" '. as $changed
+                | ($changed | split("\\u0000") | map(select(length > 0))) as $files
+                | ([$paths[] as $p | $files[] | select($p == "" or startswith($p))] | length > 0)')
+            if [ "$HIT" = "true" ]; then
+              skip "$RNW_BRANCH has newer changes under this app's paths; the run for them re-ships this leg, so skipping promote."
+            fi
+          fi
+          echo "promote=true" >> "$GITHUB_OUTPUT"
       - name: Upload OTA update
         id: upload
+        if: github.ref_type != 'tag' && steps.fresh-direct.outputs.promote == 'true'
         env:
           RNW_OTA_SERVER: 'https://ota.myapp.com'
           RNW_CHANNEL: production
@@ -309,14 +423,14 @@ jobs:
 
       - name: Export JS bundle (android)
         id: ota-export
-        if: steps.recheck.outputs.exists == 'true'
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag'
         env:
           RNW_PLATFORM: android
         run: yarn expo export --platform "$RNW_PLATFORM" --output-dir dist
 
       - name: Package bundle
         id: ota-package
-        if: steps.recheck.outputs.exists == 'true'
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag'
         run: |
           set -euo pipefail
           yarn expo config --type public --json > dist/expoconfig.json
@@ -326,15 +440,68 @@ jobs:
 
       - name: Compute update id
         id: ota-update-id
-        if: steps.recheck.outputs.exists == 'true'
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag'
         run: |
           set -euo pipefail
           UPDATE_ID=$(node -e 'const h = require("crypto").createHash("sha256").update(require("fs").readFileSync("dist/metadata.json")).digest("hex"); console.log([h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join("-"))')
           echo "update_id=$UPDATE_ID" >> "$GITHUB_OUTPUT"
 
+      - name: Check this commit is safe to promote
+        id: ota-fresh-direct
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag'
+        env:
+          RNW_BRANCH: main
+          RNW_SCOPE: none
+        run: |
+          set -euo pipefail
+          skip() {
+            echo "::notice::$1 The staging upload and e2e stand."
+            echo "promote=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          if [ "\${GITHUB_REF:-}" != "refs/heads/$RNW_BRANCH" ]; then
+            skip "Not a run on branch $RNW_BRANCH (\${GITHUB_REF:-?}); skipping promote."
+          fi
+          rc=0
+          git ls-remote --exit-code origin "refs/heads/$RNW_BRANCH" > /dev/null || rc=$?
+          case "$rc" in
+            0) ;;
+            2) skip "origin has no branch $RNW_BRANCH; skipping promote." ;;
+            *) echo "::error::git ls-remote origin failed (exit $rc)"; exit "$rc" ;;
+          esac
+          REFSPEC="+refs/heads/$RNW_BRANCH:refs/remotes/origin/$RNW_BRANCH"
+          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+            git fetch -q --no-tags --unshallow origin "$REFSPEC"
+          else
+            git fetch -q --no-tags origin "$REFSPEC"
+          fi
+          TIP="refs/remotes/origin/$RNW_BRANCH"
+          rc=0
+          git merge-base --is-ancestor "$GITHUB_SHA" "$TIP" || rc=$?
+          case "$rc" in
+            0) ;;
+            1) skip "$GITHUB_SHA is not on origin/$RNW_BRANCH (history rewritten); skipping promote." ;;
+            *) echo "::error::git merge-base failed (exit $rc)"; exit "$rc" ;;
+          esac
+          if [ "$RNW_SCOPE" = "repo" ]; then
+            NEWER=$(git rev-list --max-count=1 "$GITHUB_SHA..$TIP")
+            if [ -n "$NEWER" ]; then
+              skip "A newer commit ($NEWER) is on $RNW_BRANCH; its run re-ships this leg, so skipping promote."
+            fi
+          elif [ "$RNW_SCOPE" = "legs" ]; then
+            # Net diff, like the change detection of the run that would re-ship.
+            HIT=$(git -c core.quotePath=false diff --no-renames --name-only -z "$GITHUB_SHA" "$TIP" \\
+              | jq -Rs --argjson paths "$RNW_PATHS" '. as $changed
+                | ($changed | split("\\u0000") | map(select(length > 0))) as $files
+                | ([$paths[] as $p | $files[] | select($p == "" or startswith($p))] | length > 0)')
+            if [ "$HIT" = "true" ]; then
+              skip "$RNW_BRANCH has newer changes under this app's paths; the run for them re-ships this leg, so skipping promote."
+            fi
+          fi
+          echo "promote=true" >> "$GITHUB_OUTPUT"
       - name: Upload OTA update
         id: ota-upload
-        if: steps.recheck.outputs.exists == 'true'
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag' && steps.ota-fresh-direct.outputs.promote == 'true'
         env:
           RNW_OTA_SERVER: 'https://ota.myapp.com'
           RNW_CHANNEL: production
@@ -436,14 +603,14 @@ jobs:
 
       - name: Export JS bundle (ios)
         id: ota-export
-        if: steps.recheck.outputs.exists == 'true'
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag'
         env:
           RNW_PLATFORM: ios
         run: yarn expo export --platform "$RNW_PLATFORM" --output-dir dist
 
       - name: Package bundle
         id: ota-package
-        if: steps.recheck.outputs.exists == 'true'
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag'
         run: |
           set -euo pipefail
           yarn expo config --type public --json > dist/expoconfig.json
@@ -453,15 +620,68 @@ jobs:
 
       - name: Compute update id
         id: ota-update-id
-        if: steps.recheck.outputs.exists == 'true'
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag'
         run: |
           set -euo pipefail
           UPDATE_ID=$(node -e 'const h = require("crypto").createHash("sha256").update(require("fs").readFileSync("dist/metadata.json")).digest("hex"); console.log([h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join("-"))')
           echo "update_id=$UPDATE_ID" >> "$GITHUB_OUTPUT"
 
+      - name: Check this commit is safe to promote
+        id: ota-fresh-direct
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag'
+        env:
+          RNW_BRANCH: main
+          RNW_SCOPE: none
+        run: |
+          set -euo pipefail
+          skip() {
+            echo "::notice::$1 The staging upload and e2e stand."
+            echo "promote=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          if [ "\${GITHUB_REF:-}" != "refs/heads/$RNW_BRANCH" ]; then
+            skip "Not a run on branch $RNW_BRANCH (\${GITHUB_REF:-?}); skipping promote."
+          fi
+          rc=0
+          git ls-remote --exit-code origin "refs/heads/$RNW_BRANCH" > /dev/null || rc=$?
+          case "$rc" in
+            0) ;;
+            2) skip "origin has no branch $RNW_BRANCH; skipping promote." ;;
+            *) echo "::error::git ls-remote origin failed (exit $rc)"; exit "$rc" ;;
+          esac
+          REFSPEC="+refs/heads/$RNW_BRANCH:refs/remotes/origin/$RNW_BRANCH"
+          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+            git fetch -q --no-tags --unshallow origin "$REFSPEC"
+          else
+            git fetch -q --no-tags origin "$REFSPEC"
+          fi
+          TIP="refs/remotes/origin/$RNW_BRANCH"
+          rc=0
+          git merge-base --is-ancestor "$GITHUB_SHA" "$TIP" || rc=$?
+          case "$rc" in
+            0) ;;
+            1) skip "$GITHUB_SHA is not on origin/$RNW_BRANCH (history rewritten); skipping promote." ;;
+            *) echo "::error::git merge-base failed (exit $rc)"; exit "$rc" ;;
+          esac
+          if [ "$RNW_SCOPE" = "repo" ]; then
+            NEWER=$(git rev-list --max-count=1 "$GITHUB_SHA..$TIP")
+            if [ -n "$NEWER" ]; then
+              skip "A newer commit ($NEWER) is on $RNW_BRANCH; its run re-ships this leg, so skipping promote."
+            fi
+          elif [ "$RNW_SCOPE" = "legs" ]; then
+            # Net diff, like the change detection of the run that would re-ship.
+            HIT=$(git -c core.quotePath=false diff --no-renames --name-only -z "$GITHUB_SHA" "$TIP" \\
+              | jq -Rs --argjson paths "$RNW_PATHS" '. as $changed
+                | ($changed | split("\\u0000") | map(select(length > 0))) as $files
+                | ([$paths[] as $p | $files[] | select($p == "" or startswith($p))] | length > 0)')
+            if [ "$HIT" = "true" ]; then
+              skip "$RNW_BRANCH has newer changes under this app's paths; the run for them re-ships this leg, so skipping promote."
+            fi
+          fi
+          echo "promote=true" >> "$GITHUB_OUTPUT"
       - name: Upload OTA update
         id: ota-upload
-        if: steps.recheck.outputs.exists == 'true'
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag' && steps.ota-fresh-direct.outputs.promote == 'true'
         env:
           RNW_OTA_SERVER: 'https://ota.myapp.com'
           RNW_CHANNEL: production

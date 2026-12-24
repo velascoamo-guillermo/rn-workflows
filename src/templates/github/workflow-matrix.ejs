@@ -168,7 +168,10 @@ jobs:
 # - push to an OTA profile's branch: the plan job selects only the OTA legs
 #   whose app dir / ci.extraPaths / this workflow changed since the previous
 #   push (all of them when that base is unknown). Non-OTA legs never run on push.
-# - tag push (v*): every leg. workflow_dispatch: every leg, or one app.
+# - tag push (v*): all legs are planned and native ones run their lane; OTA-routed
+#   legs ship nothing (tags never upload, e2e-test or promote an update).
+# - workflow_dispatch: all legs, or one app. An update reaches its production
+#   channel only from the leg's profile branch.
 # - plan resolves each OTA leg's per-platform runtimeVersion and routes it:
 #   native release tag already on origin -> ota matrix (JS-only update),
 #   otherwise -> native matrix (store lane, then tag).
@@ -228,9 +231,9 @@ jobs:
               ALL=false
             fi
             SELECTED=$(jq -c --arg branch "$GITHUB_REF_NAME" --argjson all "$ALL" --rawfile changed "$CHANGED_FILE" '
-              ($changed | split("\u0000") | map(select(length > 0))) as $files
+              <%- changedFilesJq %>
               | [.[] | select(.ota and .branch == $branch)
-                | select($all or ([.paths[] as $p | $files[] | select($p == "" or startswith($p))] | length > 0))]
+                | select($all or <%- anyFileUnder('.paths') %>)]
             ' <<< "$RELEASE_LEGS")
           elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ -n "$APP_FILTER" ]; then
             SELECTED=$(jq -c --arg app "$APP_FILTER" '[.[] | select(.app == $app)]' <<< "$RELEASE_LEGS")

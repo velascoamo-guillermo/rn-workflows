@@ -101,11 +101,12 @@ export async function runStep(step: WorkflowStep, opts: RunOptions): Promise<Run
 export interface IfContext {
   steps?: Record<string, Record<string, string>>;
   matrix?: Record<string, unknown>;
+  github?: Record<string, string>;
 }
 
 /**
  * Evaluates a step's `if:` (the subset generated workflows use: `steps.<id>.outputs.<k>`,
- * `matrix.<k>`, string literals, `==`/`!=`, `!`, `&&`, `||`, parens) against `ctx`.
+ * `matrix.<k>`, `github.<k>`, string literals, `==`/`!=`, `!`, `&&`, `||`, parens) against `ctx`.
  * No `if:` → runs (implicit success()). Status functions are rejected: generated
  * release/promote paths must never use always()/failure()/cancelled().
  */
@@ -119,10 +120,12 @@ export function stepRuns(step: WorkflowStep, ctx: IfContext = {}): boolean {
   const js = expr
     .replace(/steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)/g, (_m, id: string, key: string) => `__s(${JSON.stringify(id)}, ${JSON.stringify(key)})`)
     .replace(/matrix\.([A-Za-z0-9_]+)/g, (_m, key: string) => `__m(${JSON.stringify(key)})`)
+    .replace(/github\.([A-Za-z0-9_]+)/g, (_m, key: string) => `__g(${JSON.stringify(key)})`)
     .replace(/==/g, '===')
     .replace(/!===/g, '!==');
   const s = (id: string, key: string): string => ctx.steps?.[id]?.[key] ?? '';
   const m = (key: string): unknown => ctx.matrix?.[key] ?? '';
-  const fn = new Function('__s', '__m', `return (${js});`) as (a: typeof s, b: typeof m) => unknown;
-  return Boolean(fn(s, m));
+  const g = (key: string): string => ctx.github?.[key] ?? '';
+  const fn = new Function('__s', '__m', '__g', `return (${js});`) as (a: typeof s, b: typeof m, c: typeof g) => unknown;
+  return Boolean(fn(s, m, g));
 }

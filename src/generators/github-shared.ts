@@ -81,3 +81,33 @@ export function legConcurrencyGroup({ appSlug, profile, platform }: LegRef): str
 export function e2eCacheKey(leg: LegRef, stagingChannel: string, hash: string): string {
   return ['rnw', 'e2e', ...(leg.appSlug ? [leg.appSlug] : []), leg.profile, leg.platform, stagingChannel, hash].join('-');
 }
+
+/**
+ * Git-root-relative prefix for a path glob: everything before the first glob
+ * metacharacter (`packages/**` → `packages/`). Over-selects, never misses:
+ * `?` makes the character before it optional, so that one is dropped too.
+ */
+function globPrefix(glob: string): string {
+  const cut = glob.search(/[*?[{]/);
+  if (cut === -1) return glob;
+  return glob.slice(0, glob[cut] === '?' ? Math.max(cut - 1, 0) : cut);
+}
+
+/**
+ * The single definition of which paths re-ship an app: git-root-relative
+ * prefixes ('' = any file) for its dir, `ci.extraPaths` and the workflow file.
+ * Negated globs are dropped (over-selects). Feeds `on.push.paths`, the matrix
+ * leg `paths` and the promote guard, which must all agree.
+ */
+export function triggerPathPrefixes(appDir: string, extraPaths: readonly string[], selfPath: string): string[] {
+  return [
+    appDir === '' ? '' : `${appDir}/`,
+    ...extraPaths.filter((p) => !p.startsWith('!')).map(globPrefix),
+    selfPath,
+  ];
+}
+
+/** `on.push.paths` pattern matching exactly the files that start with `prefix`. */
+export function pathsFilterPattern(prefix: string): string {
+  return `${prefix.replace(/[\\*?+[\]!]/g, '\\$&')}**`;
+}

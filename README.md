@@ -102,7 +102,7 @@ project:
 
 ## OTA updates and Maestro e2e (GitHub Actions)
 
-Opt a build profile into a fingerprint-driven pipeline with `ota` (and optionally `e2e.maestro`). On push, each platform is routed independently: if a native release already exists for its fingerprint the change ships as an OTA update (uploaded to the staging channel, e2e-tested, then auto-promoted to the production channel); otherwise a native binary is built, e2e-tested, and uploaded to TestFlight / Play internal.
+Opt a build profile into a fingerprint-driven pipeline with `ota` (and optionally `e2e.maestro`). On push, each platform is routed independently: if a native release already exists for its fingerprint the change ships as an OTA update (uploaded to the staging channel, e2e-tested, then auto-promoted to the production channel); otherwise a native binary is built, e2e-tested, and uploaded to TestFlight / Play internal. Native lanes stop at the testing track (a `store` target uploads to TestFlight, not App Store review) and set their own build numbers: latest TestFlight build + 1 on iOS, highest Play versionCode + 1 on Android.
 
 ```yaml
 ci:
@@ -143,6 +143,8 @@ Notes:
 - The Play track defaults to `internal` when `ota` is set (override with `android.track`).
 - Per-platform `runtimeVersion` comes from `expo-updates runtimeversion:resolve`. Use the `fingerprint` runtime-version policy: the CI run fails if a 2-platform app resolves the same value for both platforms.
 - Your app must render `Updates.updateId` in an element with testID `rnw-update-id`; a generated Maestro pre-flow asserts it equals the staging update id before your flows run.
+- An update reaches the production channel only from a run on the profile branch whose commit is still on it. With `e2e`, promotion is also skipped when a later run will re-ship the app: a matrix or monorepo per-app workflow checks whether the app's trigger paths differ between the run's commit and the branch head; a workflow without a paths filter skips on any newer commit.
+- Tag runs never upload, e2e-test or promote an OTA update. Native lanes still run, with their e2e gate.
 - `generate --matrix` supports the same keys per app and adds push-triggered change detection; Fastlane files remain per-app.
 - Android e2e is beta (not yet proven live), a matrix cannot mix Expo and bare apps for e2e, the Maestro installer is not checksummed, and the Android emulator is x86_64 only.
 
@@ -189,7 +191,7 @@ Either way, `SETUP.md` is added next to `fastlane/` whenever the config requires
 
 ## Monorepos (matrix mode)
 
-`rn-workflows generate --matrix` discovers every `rn-workflows.yml` under the git root and emits a single `strategy.matrix` release workflow (GitHub Actions only). Fastlane files stay per-app — run plain `generate` inside each app directory.
+`rn-workflows generate --matrix` discovers every `rn-workflows.yml` under the git root and emits a single `strategy.matrix` release workflow (GitHub Actions only). Use `generate --matrix` for CI, and run plain `generate` inside each app directory for its Fastlane files only: when `<git root>/.github/workflows/rn-release-matrix.yml` exists, per-app `generate` skips the per-app workflow automatically (a second push-triggered pipeline per app would duplicate every release).
 
 Where workflow files are written:
 
@@ -204,7 +206,7 @@ ci:
   workflowsDir: ci/workflows
 ```
 
-Per-app workflows in a monorepo trigger only on changes under the app directory. When the app also depends on shared code, declare `ci.extraPaths` — git-root-relative globs appended to the workflow's `on.push.paths` filter (the emitted workflow file's own path is always included, so editing the workflow re-triggers it):
+Per-app workflows in a monorepo trigger only on changes under the app directory. When the app also depends on shared code, declare `ci.extraPaths` — git-root-relative globs appended to the workflow's `on.push.paths` filter (the emitted workflow file's own path is always included, so editing the workflow re-triggers it). With `ota`, each glob is widened to its literal prefix (`packages/*/src/**` watches `packages/**`, `package.json` also matches `package.json5`) and `!` negations are ignored:
 
 ```yaml
 ci:

@@ -1,29 +1,35 @@
 <%#
   Smart workflow: ship this commit as an OTA update for one platform job.
   With e2e: package → upload(staging) → test binary (restore, else build) →
-  update-id guard → flows → promote. Without: package → upload(channel).
+  update-id guard → flows → promote guard → promote. Without: package → promote guard (ref + ancestry) → upload(channel).
   Used by ota-<p> and by native-<p> when its tag re-check hits (another run
   shipped this runtimeVersion while this one was queued).
   Locals: job, idPrefix (step id prefix; also the update-id prefix), gate
   (bare `if:` condition ANDed into every step), toolchain (bool: select
-  Xcode / set up the JDK here; the native job already did).
+  Xcode / set up the JDK here; the native job already did). Uses top-level
+  branch (the profile branch),
+  guardScope ('legs' with a paths filter, else 'repo') and guardPaths.
+  Tag runs can never promote, so every step here is skipped on them.
 -%>
-<%- include('ota-package-steps', { platform: job.platform }) -%>
+<% const shipGate = joinIf(gate, "github.ref_type != 'tag'"); -%>
+<%- include('ota-package-steps', { gate: shipGate, platform: job.platform }) -%>
 <% if (job.e2e) { -%>
-<%- include('ota-upload-step', { stepId: `${idPrefix}upload-staging`, stepName: 'Upload OTA update to staging channel', otaChannel: job.e2e.stagingChannel, hashExpr: job.hashExpr }) -%>
+<%- include('ota-upload-step', { gate: shipGate, stepId: `${idPrefix}upload-staging`, stepName: 'Upload OTA update to staging channel', otaChannel: job.e2e.stagingChannel, hashExpr: job.hashExpr }) -%>
 <% if (toolchain && job.platform === 'ios' && !job.selfHosted) { -%>
       - name: Select Xcode
-<% if (gate) { -%>
-        if: <%- gate %>
+<% if (shipGate) { -%>
+        if: <%- shipGate %>
 <% } -%>
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
 
 <% } -%>
-<%- include(`e2e-binary-${job.platform}`, { e2e: job.e2e, hashExpr: job.hashExpr, setupJava: toolchain, restore: true }) -%>
-<%- include(`maestro-${job.platform}`, { e2e: job.e2e, guard: true, selfHosted: job.selfHosted, pkgPrefix: idPrefix }) -%>
-<%- include('ota-upload-step', { stepId: `${idPrefix}promote`, stepName: 'Promote OTA update to production channel', hashExpr: job.hashExpr }) -%>
+<%- include(`e2e-binary-${job.platform}`, { gate: shipGate, e2e: job.e2e, hashExpr: job.hashExpr, setupJava: toolchain, restore: true }) -%>
+<%- include(`maestro-${job.platform}`, { gate: shipGate, e2e: job.e2e, guard: true, selfHosted: job.selfHosted, pkgPrefix: idPrefix }) -%>
+<%- include('promote-guard-step', { stepId: `${idPrefix}fresh`, branchExpr: yamlScalar(branch), gate: shipGate, scope: guardScope, pathsExpr: guardPaths }) -%>
+<%- include('ota-upload-step', { stepId: `${idPrefix}promote`, stepName: 'Promote OTA update to production channel', gate: joinIf(shipGate, `steps.${idPrefix}fresh.outputs.promote == 'true'`), hashExpr: job.hashExpr }) -%>
 <% } else { -%>
-<%- include('ota-upload-step', { stepId: `${idPrefix}upload`, hashExpr: job.hashExpr }) -%>
+<%- include('promote-guard-step', { stepId: `${idPrefix}fresh-direct`, branchExpr: yamlScalar(branch), gate: shipGate, scope: 'none' }) -%>
+<%- include('ota-upload-step', { stepId: `${idPrefix}upload`, gate: joinIf(shipGate, `steps.${idPrefix}fresh-direct.outputs.promote == 'true'`), hashExpr: job.hashExpr }) -%>
 <% } -%>

@@ -60,9 +60,10 @@
             SPECS=()
             ALL=false
             if [ "$RNW_SCOPE" = "legs" ]; then
-              while IFS= read -r -d '' P <&3; do
+              PATH_LIST=$(jq -r '.[]' <<< "$RNW_PATHS")
+              while IFS= read -r P; do
                 if [ -z "$P" ]; then ALL=true; else SPECS+=(":(top,literal)$P"); fi
-              done 3< <(jq -j '.[] | . + "\u0000"' <<< "$RNW_PATHS")
+              done <<< "$PATH_LIST"
             else
               ALL=true
             fi

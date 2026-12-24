@@ -242,6 +242,13 @@ describe('matrix promote guard — trigger-path scope', () => {
     }
   });
 
+  test('invalid trigger paths (jq fails) → step fails, never promotes', async () => {
+    const { work, tip } = repo();
+    const r = await run(work, tip, { RNW_PATHS: 'not json' });
+    expect(r.code).not.toBe(0);
+    expect(r.outputs.promote).toBeUndefined();
+  });
+
   test('a shallow checkout is deepened so ancestry and path checks work', async () => {
     const { work } = repo();
     const sha = commit(work, 'apps/alpha/a.ts', '1');

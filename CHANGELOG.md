@@ -55,6 +55,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - All user/event/secret values reach generated `run:` scripts only through
   `env:`.
 
+### Fixed
+
+- `init` gives the staging profile `ios.exportMethod: app-store` when its
+  distribution includes `testflight` (was always `ad-hoc`, which App Store
+  Connect rejects), and warns when `firebase+testflight` share one export
+  (#70).
+
 ### Known limitations
 
 - Android e2e is beta and unproven live.

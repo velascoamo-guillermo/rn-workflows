@@ -511,7 +511,7 @@ var init_default = defineCommand({
         message: "Build profiles to generate",
         options: [
           { value: "preview", label: "preview (android-only, firebase)" },
-          { value: "staging", label: "staging (android+ios, ad-hoc)" },
+          { value: "staging", label: "staging (android+ios; ad-hoc, app-store with TestFlight)" },
           { value: "production", label: "production (android+ios, store)" }
         ],
         initialValues: ["preview", "production"],
@@ -536,11 +536,15 @@ var init_default = defineCommand({
       };
     }
     if (profiles.includes("staging")) {
+      const toTestflight = distributions.includes("testflight");
+      if (toTestflight && distributions.includes("firebase")) {
+        p.log.warn("staging ships iOS to TestFlight and Firebase with one export: it uses app-store, which Firebase App Distribution testers cannot install. Split Firebase iOS into its own profile with ios.exportMethod: ad-hoc if you need both.");
+      }
       build.staging = {
         platform: "all",
         distribution: previewDist,
         android: { buildType: "apk" },
-        ios: { exportMethod: "ad-hoc" }
+        ios: { exportMethod: toTestflight ? "app-store" : "ad-hoc" }
       };
     }
     if (profiles.includes("production")) {

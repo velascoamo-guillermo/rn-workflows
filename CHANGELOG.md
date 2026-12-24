@@ -55,6 +55,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - All user/event/secret values reach generated `run:` scripts only through
   `env:`.
 
+### Fixed
+
+- `SETUP.md` and the `generate`/`setup` secret checklists print
+  `gh secret set NAME --body "<value>"`; the old `gh secret set NAME "<value>"`
+  form is rejected by `gh` (#78).
+
 ### Known limitations
 
 - Android e2e is beta and unproven live.

@@ -1,6 +1,6 @@
 import * as p from '@clack/prompts';
 import type { Config } from '../config/types.ts';
-import { deriveRequiredSecrets, requiredOnly, secretSetCommand } from '../utils/secrets.ts';
+import { deriveRequiredSecrets, requiredOnly, secretSetExample } from '../utils/secrets.ts';
 import type { SetupContext, StepResult } from './types.ts';
 import { shell, isAvailable } from './shell.ts';
 
@@ -66,7 +66,7 @@ export function makeSecretsStep() {
 
       p.log.warn(`${missing.length} required secret(s) were not collected — set them manually:`);
       for (const name of missing) {
-        p.log.step(`${secretSetCommand(ctx.config.ci, name)} "<value>"`);
+        p.log.step(secretSetExample(ctx.config.ci, name));
       }
 
       return {

@@ -693,9 +693,13 @@ function joinIf(...conditions) {
   const joined = bare.join(" && ");
   return joined.startsWith("!") ? `\${{ ${joined} }}` : joined;
 }
+var CHANGED_FILES_JQ = '($changed | split("\\u0000") | map(select(length > 0))) as $files';
+function anyFileUnder(prefixesExpr) {
+  return `([${prefixesExpr}[] as $p | $files[] | select($p == "" or startswith($p))] | length > 0)`;
+}
 function renderTemplate(relPath, data) {
   const tpl = resolveTemplate(relPath);
-  const helpers = { rubyString, rubySymbol, yamlScalar, yamlSingleQuoted, joinIf };
+  const helpers = { rubyString, rubySymbol, yamlScalar, yamlSingleQuoted, joinIf, anyFileUnder, changedFilesJq: CHANGED_FILES_JQ };
   return ejs.render(tpl.source, { ...helpers, ...data }, { rmWhitespace: false, filename: tpl.path });
 }
 
@@ -862,6 +866,22 @@ function legConcurrencyGroup({ appSlug, profile, platform }) {
 function e2eCacheKey(leg, stagingChannel, hash) {
   return ["rnw", "e2e", ...leg.appSlug ? [leg.appSlug] : [], leg.profile, leg.platform, stagingChannel, hash].join("-");
 }
+function globPrefix(glob) {
+  const cut = glob.search(/[*?[{]/);
+  if (cut === -1)
+    return glob;
+  return glob.slice(0, glob[cut] === "?" ? Math.max(cut - 1, 0) : cut);
+}
+function triggerPathPrefixes(appDir, extraPaths, selfPath) {
+  return [
+    appDir === "" ? "" : `${appDir}/`,
+    ...extraPaths.filter((p2) => !p2.startsWith("!")).map(globPrefix),
+    selfPath
+  ];
+}
+function pathsFilterPattern(prefix) {
+  return `${prefix.replace(/[\\*?+[\]!]/g, "\\$&")}**`;
+}
 
 // src/generators/github-actions.ts
 var MAESTRO_VERSION = "2.11.0";
@@ -926,12 +946,16 @@ function generateGithubActions(config, options = {}) {
       selfPath: `${workflowsPathFromRoot}/${filename}`
     };
     const templateName = profile.ota ? "github/workflow-smart.ejs" : "github/workflow.ejs";
+    const prefixes = triggerPathPrefixes(appDir, extraPaths, templateData.selfPath);
     const content = renderTemplate(templateName, {
       ...templateData,
       ...profile.ota ? {
         otaServer: yamlScalar(profile.ota.server),
         otaChannel: yamlScalar(profile.ota.channel),
         expoCli: expoCliFor(packageManager),
+        pathPatterns: prefixes.map(pathsFilterPattern),
+        guardScope: appDir ? "legs" : "repo",
+        guardPaths: yamlScalar(JSON.stringify(prefixes)),
         projectType: config.project.type,
         maestroVersion: MAESTRO_VERSION,
         emulatorRunnerVersion: EMULATOR_RUNNER_VERSION,
@@ -975,10 +999,6 @@ function generateGitlab(config) {
 var MATRIX_WORKFLOW_FILENAME = "rn-release-matrix.yml";
 function legDir(dir) {
   return dir === "" ? "." : dir;
-}
-function globPrefix(glob) {
-  const cut = glob.search(/[*?[{]/);
-  return cut === -1 ? glob : glob.slice(0, cut);
 }
 function qualityLegs(apps) {
   const legs = [];
@@ -1066,11 +1086,7 @@ function renderOtaMode(apps, packageManager, workflowsPathFromRoot) {
   const e2eProjectTypes = new Set;
   for (const app of apps) {
     const scheme = resolveScheme(app.config, app.scheme);
-    const paths = [
-      app.dir === "" ? "" : `${app.dir}/`,
-      ...(app.config.extraPaths ?? []).filter((p2) => !p2.startsWith("!")).map(globPrefix),
-      selfPath
-    ];
+    const paths = triggerPathPrefixes(app.dir, app.config.extraPaths ?? [], selfPath);
     const env = JSON.stringify(app.config.env ?? {});
     for (const [profileName, profile] of Object.entries(app.config.build)) {
       const branch = branchFor(profileName);

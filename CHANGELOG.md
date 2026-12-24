@@ -40,9 +40,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Self-hosted runner toolchain setup.
 - Staging upload, e2e update-id guard, Maestro run and auto-promote to the
   production channel. Promote runs only when the run is on the profile
-  branch and `origin/<branch>` still points at `$GITHUB_SHA`; otherwise it
-  is skipped with a notice (re-runs of old commits, `v*` tags and dispatches
-  from other branches never promote).
+  branch, `$GITHUB_SHA` is still on `origin/<branch>` and no later run will
+  re-ship the leg; otherwise it is skipped with a notice.
 - `generate --matrix`: plan-time fingerprint routing, ota/native matrices; a
   native re-check that finds another run already released the fingerprint
   ships the commit as an OTA.
@@ -67,14 +66,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   are no longer on the profile branch (ancestry check), but there is no
   newer-commit check, so ordering between two branch pushes relies on the
   per-platform concurrency group only.
-- The promote guard (with `e2e`) skips promote when a newer commit on the
-  profile branch touches this app's trigger paths (matrix: the same paths
-  change detection selects the app by; single-app workflow: any newer
-  commit), because that run re-ships the leg. Edge: in the single-app
-  workflow, if the newer push routes native (runtime bump), the older
-  runtime's OTA is dropped.
-- Tag runs (`v*`) no longer ship OTA updates: the upload and promote steps only
-  run for pushes to the profile branch.
+- The promote guard (with `e2e`) skips promote when a later run re-ships the
+  leg. With a paths filter (matrix, monorepo per-app workflow): the net diff
+  `$GITHUB_SHA..origin/<branch>` touches the app's trigger paths. Without one:
+  any newer commit. Edge: if the newer push routes native (runtime bump), the
+  older runtime's OTA is dropped.
+- With `ota`, the per-app `on.push.paths` filter uses the same literal
+  prefixes as matrix change detection: `ci.extraPaths` globs are widened to
+  their prefix and `!` negations are ignored.
+- Tag runs (`v*`) never package, upload, e2e-test or promote an OTA update.
+  Native lanes still run, with their pre-release e2e gate.
 
 ## 0.2.0 - 2026-08-04
 

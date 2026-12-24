@@ -168,7 +168,10 @@ jobs:
 # - push to an OTA profile's branch: the plan job selects only the OTA legs
 #   whose app dir / ci.extraPaths / this workflow changed since the previous
 #   push (all of them when that base is unknown). Non-OTA legs never run on push.
-# - tag push (v*): every leg. workflow_dispatch: every leg, or one app.
+# - tag push (v*): all legs are planned and native ones run their lane; OTA-routed
+#   legs ship nothing (tags never upload, e2e-test or promote an update).
+# - workflow_dispatch: all legs, or one app. An update reaches its production
+#   channel only from the leg's profile branch.
 # - plan resolves each OTA leg's per-platform runtimeVersion and routes it:
 #   native release tag already on origin -> ota matrix (JS-only update),
 #   otherwise -> native matrix (store lane, then tag).

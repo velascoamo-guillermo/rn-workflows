@@ -60,6 +60,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `SETUP.md` and the `generate`/`setup` secret checklists print
   `gh secret set NAME --body "<value>"`; the old `gh secret set NAME "<value>"`
   form is rejected by `gh` (#78).
+- `init` gives the staging profile `ios.exportMethod: app-store` when its
+  distribution includes `testflight` (was always `ad-hoc`, which App Store
+  Connect rejects), and warns when `firebase+testflight` share one export
+  (#70).
 
 ### Known limitations
 

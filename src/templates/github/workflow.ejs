@@ -37,7 +37,7 @@ jobs:
 <% if (packageManager !== 'bun') { -%>
           cache: <%= packageManager %>
 <% if (appDir) { -%>
-          cache-dependency-path: <%- yamlScalar(`${appDir}/${packageManager === 'npm' ? 'package-lock.json' : 'yarn.lock'}`) %>
+          cache-dependency-path: <%- yamlScalar(cacheDependencyPath) %>
 <% } -%>
 <% } -%>
 
@@ -94,7 +94,7 @@ jobs:
 <% if (packageManager !== 'bun') { -%>
           cache: <%= packageManager %>
 <% if (appDir) { -%>
-          cache-dependency-path: <%- yamlScalar(`${appDir}/${packageManager === 'npm' ? 'package-lock.json' : 'yarn.lock'}`) %>
+          cache-dependency-path: <%- yamlScalar(cacheDependencyPath) %>
 <% } -%>
 <% } -%>
 

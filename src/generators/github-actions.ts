@@ -59,6 +59,12 @@ export interface GithubActionsOptions {
   workflowsPathFromRoot?: string;
   /** Auto-detected Xcode scheme (e2e simulator build), used only when `project.scheme` is unset. */
   scheme?: string;
+  /**
+   * Posix-relative path from the git root to the dir holding the lockfile
+   * (`''` = the git root). Feeds setup-node's cache-dependency-path in a
+   * monorepo; defaults to `appDir` (#72).
+   */
+  lockfileDirFromRoot?: string;
 }
 
 export function generateGithubActions(
@@ -68,6 +74,9 @@ export function generateGithubActions(
   const packageManager = options.packageManager ?? 'yarn';
   const workflowsDir = options.workflowsDir ?? '.github/workflows';
   const appDir = options.appDir ?? '';
+  const lockfileName = packageManager === 'npm' ? 'package-lock.json' : 'yarn.lock';
+  const lockfileDir = options.lockfileDirFromRoot ?? appDir;
+  const cacheDependencyPath = lockfileDir ? `${lockfileDir}/${lockfileName}` : lockfileName;
   const slugPrefix = options.appSlug ? `${options.appSlug}-` : '';
   const workflowsPathFromRoot = options.workflowsPathFromRoot ?? '.github/workflows';
   const extraPaths = config.extraPaths ?? [];
@@ -130,6 +139,7 @@ export function generateGithubActions(
       checks,
       hasChecks,
       appDir,
+      cacheDependencyPath,
       extraPaths,
       selfPath: `${workflowsPathFromRoot}/${filename}`,
     };

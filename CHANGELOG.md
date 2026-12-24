@@ -55,6 +55,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - All user/event/secret values reach generated `run:` scripts only through
   `env:`.
 
+### Fixed
+
+- Single-app `generate` in a monorepo detects the package manager from the
+  git root too: lockfile in the app dir, then at the root, then the
+  `packageManager` field, then yarn. setup-node's `cache-dependency-path`
+  points at the lockfile actually found (#72).
+
 ### Known limitations
 
 - Android e2e is beta and unproven live.

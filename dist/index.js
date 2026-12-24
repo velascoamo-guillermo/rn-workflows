@@ -581,8 +581,8 @@ function assertNotCancelled(value) {
 
 // src/commands/generate.ts
 import { defineCommand as defineCommand2 } from "citty";
-import { basename, dirname as dirname3, join as join3, resolve as resolve4 } from "node:path";
-import { existsSync as existsSync2, readFileSync as readFileSync4 } from "node:fs";
+import { basename, dirname as dirname3, join as join3, resolve as resolve5 } from "node:path";
+import { existsSync as existsSync3, readFileSync as readFileSync5 } from "node:fs";
 import * as p2 from "@clack/prompts";
 
 // src/config/parser.ts
@@ -891,6 +891,9 @@ function generateGithubActions(config, options = {}) {
   const packageManager = options.packageManager ?? "yarn";
   const workflowsDir = options.workflowsDir ?? ".github/workflows";
   const appDir = options.appDir ?? "";
+  const lockfileName = packageManager === "npm" ? "package-lock.json" : "yarn.lock";
+  const lockfileDir = options.lockfileDirFromRoot ?? appDir;
+  const cacheDependencyPath = lockfileDir ? `${lockfileDir}/${lockfileName}` : lockfileName;
   const slugPrefix = options.appSlug ? `${options.appSlug}-` : "";
   const workflowsPathFromRoot = options.workflowsPathFromRoot ?? ".github/workflows";
   const extraPaths = config.extraPaths ?? [];
@@ -942,6 +945,7 @@ function generateGithubActions(config, options = {}) {
       checks,
       hasChecks,
       appDir,
+      cacheDependencyPath,
       extraPaths,
       selfPath: `${workflowsPathFromRoot}/${filename}`
     };
@@ -1421,28 +1425,52 @@ function buildSetupMarkdown(secrets, ci, extraSections = []) {
 `);
 }
 
-// src/commands/generate.ts
-function detectPackageManagerAt(dir) {
-  if (existsSync2(resolve4(dir, "bun.lock")) || existsSync2(resolve4(dir, "bun.lockb")))
-    return "bun";
-  if (existsSync2(resolve4(dir, "yarn.lock")))
-    return "yarn";
-  if (existsSync2(resolve4(dir, "package-lock.json")))
-    return "npm";
+// src/utils/package-manager.ts
+import { existsSync as existsSync2, readFileSync as readFileSync4 } from "node:fs";
+import { resolve as resolve4 } from "node:path";
+var LOCKFILES = [
+  ["bun.lock", "bun"],
+  ["bun.lockb", "bun"],
+  ["yarn.lock", "yarn"],
+  ["package-lock.json", "npm"]
+];
+function lockfileAt(dir) {
+  for (const [file, pm] of LOCKFILES) {
+    if (existsSync2(resolve4(dir, file)))
+      return pm;
+  }
   return null;
+}
+function packageManagerFieldAt(dir) {
+  try {
+    const pkg = JSON.parse(readFileSync4(resolve4(dir, "package.json"), "utf8"));
+    if (typeof pkg.packageManager !== "string")
+      return null;
+    const name = pkg.packageManager.split("@")[0];
+    return name === "bun" || name === "yarn" || name === "npm" ? name : null;
+  } catch {
+    return null;
+  }
 }
 function detectPackageManager(...dirs) {
   for (const dir of dirs) {
-    const pm = detectPackageManagerAt(dir);
+    const pm = lockfileAt(dir);
     if (pm)
-      return pm;
+      return { packageManager: pm, lockfileDir: dir };
   }
-  return "yarn";
+  for (const dir of dirs) {
+    const pm = packageManagerFieldAt(dir);
+    if (pm)
+      return { packageManager: pm };
+  }
+  return { packageManager: "yarn" };
 }
+
+// src/commands/generate.ts
 function writeFiles(files, { outDir, dryRun, secretsSummary }) {
   p2.log.info(`${dryRun ? "[dry-run] " : ""}Generating ${files.length} file(s) in ${outDir}`);
   for (const file of files) {
-    const abs = resolve4(outDir, file.path);
+    const abs = resolve5(outDir, file.path);
     if (dryRun) {
       p2.log.step(`would write ${file.path} (${file.content.length} bytes)`);
     } else {
@@ -1518,7 +1546,7 @@ function runMatrix(args) {
   });
   for (const warning of workflowsDirWarnings)
     p2.log.warn(warning);
-  const packageManager = detectPackageManager(gitRoot, ...apps.map((app) => join3(gitRoot, app.dir)));
+  const { packageManager } = detectPackageManager(gitRoot, ...apps.map((app) => join3(gitRoot, app.dir)));
   p2.log.info(`Matrix mode: ${apps.length} app(s) — ${apps.map((app) => app.slug).join(", ")}`);
   const file = generateMatrixWorkflow(apps, {
     packageManager,
@@ -1547,9 +1575,9 @@ function runMatrix(args) {
 }
 function resolveMatrixSetupMdPath(gitRoot) {
   const target = join3(gitRoot, "SETUP.md");
-  if (!existsSync2(target))
+  if (!existsSync3(target))
     return { path: "SETUP.md", redirected: false };
-  const firstLine = readFileSync4(target, "utf8").split(`
+  const firstLine = readFileSync5(target, "utf8").split(`
 `)[0]?.trim() ?? "";
   if (firstLine === SETUP_MD_GENERATED_MARKER)
     return { path: "SETUP.md", redirected: false };
@@ -1560,7 +1588,7 @@ function findMatrixWorkflow(gitRoot, workflowsDir) {
     ...gitRoot ? [join3(gitRoot, ".github", "workflows", MATRIX_WORKFLOW_FILENAME)] : [],
     join3(workflowsDir, MATRIX_WORKFLOW_FILENAME)
   ];
-  return candidates.find((c) => existsSync2(c)) ?? null;
+  return candidates.find((c) => existsSync3(c)) ?? null;
 }
 function collectOtaReadiness(config, appDir, app) {
   return Object.entries(config.build).filter(([, profile]) => profile.ota).map(([name, profile]) => ({
@@ -1625,14 +1653,14 @@ var generate_default = defineCommand2({
   async run({ args }) {
     if (args.matrix) {
       runMatrix({
-        cwd: resolve4(String(args.cwd)),
+        cwd: resolve5(String(args.cwd)),
         ...args["workflows-dir"] ? { workflowsDirFlag: String(args["workflows-dir"]) } : {},
         dryRun: Boolean(args["dry-run"])
       });
       return;
     }
-    const configPath = resolve4(String(args.cwd), String(args.config));
-    if (!existsSync2(configPath)) {
+    const configPath = resolve5(String(args.cwd), String(args.config));
+    if (!existsSync3(configPath)) {
       p2.log.error(`Config not found: ${configPath}`);
       p2.log.info("Run `rn-workflows init` to create one.");
       process.exit(1);
@@ -1654,15 +1682,15 @@ var generate_default = defineCommand2({
       }
       config = { ...config, ci: args.ci };
     }
-    const appDirAbs = resolve4(String(args.cwd));
-    const packageManager = detectPackageManager(appDirAbs);
+    const appDirAbs = resolve5(String(args.cwd));
+    const gitRoot = findGitRoot(appDirAbs);
+    const { packageManager, lockfileDir } = detectPackageManager(appDirAbs, ...gitRoot && gitRoot !== appDirAbs ? [gitRoot] : []);
     const detectedScheme = config.project.scheme === undefined && config.project.type === "expo" ? detectExpoScheme(appDirAbs) : undefined;
     if (detectedScheme) {
       p2.log.info(`Detected Xcode scheme "${detectedScheme}" from app.json`);
     } else if (config.project.scheme === undefined && config.project.type === "expo") {
       p2.log.warn("Could not read expo.name (dynamic app.config.js?). Falling back to the bundle id — set project.scheme in rn-workflows.yml if the Xcode scheme differs.");
     }
-    const gitRoot = findGitRoot(appDirAbs);
     const appDir = gitRoot ? toPosixRelative(gitRoot, appDirAbs) : "";
     const workflowsDir = resolveWorkflowsDir({
       cwd: appDirAbs,
@@ -1675,7 +1703,8 @@ var generate_default = defineCommand2({
       workflowsDir,
       ...detectedScheme ? { scheme: detectedScheme } : {},
       ...appDir ? { appDir, appSlug: slugify(basename(appDirAbs)) } : {},
-      ...gitRoot ? { workflowsPathFromRoot: toPosixRelative(gitRoot, workflowsDir) } : {}
+      ...gitRoot ? { workflowsPathFromRoot: toPosixRelative(gitRoot, workflowsDir) } : {},
+      ...gitRoot && lockfileDir ? { lockfileDirFromRoot: toPosixRelative(gitRoot, lockfileDir) } : {}
     };
     const requiredSecrets = deriveRequiredSecrets(config);
     const otaProfiles = Object.entries(config.build).filter(([, profile]) => profile.ota);
@@ -1703,8 +1732,8 @@ var generate_default = defineCommand2({
 
 // src/commands/setup.ts
 import { defineCommand as defineCommand3 } from "citty";
-import { resolve as resolve5 } from "node:path";
-import { existsSync as existsSync5 } from "node:fs";
+import { resolve as resolve6 } from "node:path";
+import { existsSync as existsSync6 } from "node:fs";
 import * as p6 from "@clack/prompts";
 
 // src/setup/runner.ts
@@ -1733,7 +1762,7 @@ async function runSteps(steps, ctx) {
 // src/setup/firebase.ts
 import { tmpdir } from "node:os";
 import { join as join4 } from "node:path";
-import { unlinkSync, readFileSync as readFileSync5 } from "node:fs";
+import { unlinkSync, readFileSync as readFileSync6 } from "node:fs";
 
 // src/setup/shell.ts
 import { spawnSync } from "node:child_process";
@@ -1869,7 +1898,7 @@ function makeServiceAccountStep() {
         throw new Error(`gcloud key create failed: ${r.stderr}`);
       let json;
       try {
-        json = readFileSync5(tmpPath, "utf8");
+        json = readFileSync6(tmpPath, "utf8");
       } finally {
         try {
           unlinkSync(tmpPath);
@@ -2004,7 +2033,7 @@ function getExistingGitlabVariables(projectId) {
 }
 
 // src/setup/appstore.ts
-import { existsSync as existsSync3, readFileSync as readFileSync6 } from "node:fs";
+import { existsSync as existsSync4, readFileSync as readFileSync7 } from "node:fs";
 function makeAppStoreStep() {
   return {
     id: "appstore",
@@ -2025,9 +2054,9 @@ function makeAppStoreStep() {
       ctx.collectedSecrets["ASC_KEY_ID"] = await promptText("App Store Connect API key ID");
       ctx.collectedSecrets["ASC_ISSUER_ID"] = await promptText("App Store Connect API issuer ID");
       const keyPath = await promptText("Path to the downloaded .p8 App Store Connect API key file");
-      if (!existsSync3(keyPath))
+      if (!existsSync4(keyPath))
         throw new Error(`File not found: ${keyPath}`);
-      const keyContent = readFileSync6(keyPath, "utf8");
+      const keyContent = readFileSync7(keyPath, "utf8");
       const useBase64 = await promptConfirm("Store the key as base64? (recommended for GitLab — multiline secrets cannot be masked there)");
       ctx.collectedSecrets["ASC_KEY_CONTENT"] = useBase64 ? Buffer.from(keyContent, "utf8").toString("base64") : keyContent;
       ctx.collectedSecrets["ASC_KEY_IS_BASE64"] = useBase64 ? "true" : "false";
@@ -2037,7 +2066,7 @@ function makeAppStoreStep() {
 }
 
 // src/setup/playstore.ts
-import { existsSync as existsSync4, readFileSync as readFileSync7 } from "node:fs";
+import { existsSync as existsSync5, readFileSync as readFileSync8 } from "node:fs";
 function makePlayStoreStep() {
   return {
     id: "playstore",
@@ -2054,9 +2083,9 @@ function makePlayStoreStep() {
         return { skipped: true, note: "already collected" };
       }
       const keyPath = await promptText("Path to Play Store JSON key file");
-      if (!existsSync4(keyPath))
+      if (!existsSync5(keyPath))
         throw new Error(`File not found: ${keyPath}`);
-      ctx.collectedSecrets["PLAY_STORE_JSON_KEY"] = readFileSync7(keyPath, "utf8");
+      ctx.collectedSecrets["PLAY_STORE_JSON_KEY"] = readFileSync8(keyPath, "utf8");
       return { skipped: false };
     }
   };
@@ -2078,8 +2107,8 @@ var setup_default = defineCommand3({
   },
   async run({ args }) {
     p6.intro("rn-workflows setup");
-    const configPath = resolve5(String(args.cwd), String(args.config));
-    if (!existsSync5(configPath)) {
+    const configPath = resolve6(String(args.cwd), String(args.config));
+    if (!existsSync6(configPath)) {
       p6.log.error(`Config not found: ${configPath}`);
       p6.log.info("Run `rn-workflows init` first.");
       process.exit(1);
@@ -2197,8 +2226,8 @@ function assertNotCancelled2(value) {
 }
 
 // src/commands/menu.ts
-import { existsSync as existsSync6 } from "node:fs";
-import { resolve as resolve6 } from "node:path";
+import { existsSync as existsSync7 } from "node:fs";
+import { resolve as resolve7 } from "node:path";
 import * as p7 from "@clack/prompts";
 import { spawnSync as spawnSync2 } from "node:child_process";
 var MENU_CHOICES = [
@@ -2278,8 +2307,8 @@ async function runMenu(cwd = process.cwd()) {
   }
 }
 async function handleSetupMenu(cwd) {
-  const configPath = resolve6(cwd, "rn-workflows.yml");
-  if (!existsSync6(configPath)) {
+  const configPath = resolve7(cwd, "rn-workflows.yml");
+  if (!existsSync7(configPath)) {
     p7.log.error("rn-workflows.yml not found. Run Init project first.");
     return;
   }
@@ -2423,14 +2452,14 @@ async function handleConfigureAppleAuth(cwd) {
   });
   if (typeof method === "symbol")
     return;
-  const envPath = resolve6(cwd, "fastlane", ".env");
+  const envPath = resolve7(cwd, "fastlane", ".env");
   let existing = "";
   try {
     existing = (await import("node:fs")).readFileSync(envPath, "utf8");
   } catch {}
   const { writeFileSync: writeFileSync3 } = await import("node:fs");
   const { mkdirSync: mkdirSync2 } = await import("node:fs");
-  mkdirSync2(resolve6(cwd, "fastlane"), { recursive: true });
+  mkdirSync2(resolve7(cwd, "fastlane"), { recursive: true });
   if (method === "asc") {
     const keyId = await promptText("Key ID (from App Store Connect)");
     const issuerId = await promptText("Issuer ID (from App Store Connect)");

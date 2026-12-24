@@ -38,21 +38,7 @@ import {
   secretSetCommand,
   SETUP_MD_GENERATED_MARKER,
 } from '../utils/secrets.ts';
-
-function detectPackageManagerAt(dir: string): 'yarn' | 'npm' | 'bun' | null {
-  if (existsSync(resolve(dir, 'bun.lock')) || existsSync(resolve(dir, 'bun.lockb'))) return 'bun';
-  if (existsSync(resolve(dir, 'yarn.lock'))) return 'yarn';
-  if (existsSync(resolve(dir, 'package-lock.json'))) return 'npm';
-  return null;
-}
-
-function detectPackageManager(...dirs: string[]): 'yarn' | 'npm' | 'bun' {
-  for (const dir of dirs) {
-    const pm = detectPackageManagerAt(dir);
-    if (pm) return pm;
-  }
-  return 'yarn';
-}
+import { detectPackageManager } from '../utils/package-manager.ts';
 
 interface WriteOptions {
   outDir: string;
@@ -161,7 +147,7 @@ function runMatrix(args: {
     })),
   });
   for (const warning of workflowsDirWarnings) p.log.warn(warning);
-  const packageManager = detectPackageManager(
+  const { packageManager } = detectPackageManager(
     gitRoot,
     ...apps.map((app) => join(gitRoot, app.dir)),
   );
@@ -338,7 +324,15 @@ export default defineCommand({
     }
 
     const appDirAbs = resolve(String(args.cwd));
-    const packageManager = detectPackageManager(appDirAbs);
+    // Workflow files must live at the git root — GitHub only reads
+    // .github/workflows there. Everything else stays in the app dir.
+    const gitRoot = findGitRoot(appDirAbs);
+    // In a monorepo the lockfile and `packageManager` field usually sit at the
+    // git root, not in the app dir (#72).
+    const { packageManager, lockfileDir } = detectPackageManager(
+      appDirAbs,
+      ...(gitRoot && gitRoot !== appDirAbs ? [gitRoot] : []),
+    );
 
     // `expo prebuild` names the Xcode project after `expo.name`, not the bundle
     // id — detect it unless the config pins `project.scheme` explicitly.
@@ -354,9 +348,6 @@ export default defineCommand({
       );
     }
 
-    // Workflow files must live at the git root — GitHub only reads
-    // .github/workflows there. Everything else stays in the app dir.
-    const gitRoot = findGitRoot(appDirAbs);
     const appDir = gitRoot ? toPosixRelative(gitRoot, appDirAbs) : '';
     const workflowsDir = resolveWorkflowsDir({
       cwd: appDirAbs,
@@ -371,6 +362,7 @@ export default defineCommand({
       ...(detectedScheme ? { scheme: detectedScheme } : {}),
       ...(appDir ? { appDir, appSlug: slugify(basename(appDirAbs)) } : {}),
       ...(gitRoot ? { workflowsPathFromRoot: toPosixRelative(gitRoot, workflowsDir) } : {}),
+      ...(gitRoot && lockfileDir ? { lockfileDirFromRoot: toPosixRelative(gitRoot, lockfileDir) } : {}),
     };
 
     const requiredSecrets = deriveRequiredSecrets(config);

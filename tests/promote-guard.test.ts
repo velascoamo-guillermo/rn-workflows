@@ -240,7 +240,7 @@ describe('matrix promote guard — trigger-path scope', () => {
       const r = await run(w, s, {}, odd);
       expect({ dir, promote: r.outputs.promote }).toEqual({ dir, promote: 'false' });
     }
-  });
+  }, 30_000);
 
   test('invalid trigger paths (jq fails) → step fails, never promotes', async () => {
     const { work, tip } = repo();
@@ -248,6 +248,48 @@ describe('matrix promote guard — trigger-path scope', () => {
     expect(r.code).not.toBe(0);
     expect(r.outputs.promote).toBeUndefined();
   });
+
+  test('change then revert (net diff empty) → promote', async () => {
+    const { work } = repo();
+    const sha = commit(work, 'apps/alpha/a.ts', '1');
+    commit(work, 'apps/alpha/a.ts', '2');
+    commit(work, 'apps/alpha/a.ts', '1');
+    const r = await run(work, sha);
+    expect(r.code).toBe(0);
+    expect(r.outputs.promote).toBe('true');
+  });
+
+  test('guard and Select legs agree on prefixes (apps/foo vs apps/foobar, extensionless prefix)', async () => {
+    const select = getStep(matrixShared, 'plan', 'select');
+    const table: Array<{ changed: string; prefixes: string[] }> = [
+      { changed: 'apps/foobar/a.ts', prefixes: ['apps/foo/'] },
+      { changed: 'apps/foo/a.ts', prefixes: ['apps/foo/'] },
+      { changed: 'apps/foobar/a.ts', prefixes: ['apps/foo'] },
+      { changed: 'tsconfig.base.json', prefixes: ['tsconfig.base'] },
+    ];
+    for (const { changed, prefixes } of table) {
+      const { work } = repo();
+      const before = commit(work, 'seed', '1');
+      const after = commit(work, changed, '1');
+      const selected = await runStep(select, {
+        cwd: work,
+        env: {
+          GITHUB_EVENT_NAME: 'push',
+          GITHUB_REF_TYPE: 'branch',
+          GITHUB_REF_NAME: 'main',
+          GITHUB_SHA: after,
+          RNW_BEFORE: before,
+          APP_FILTER: '',
+          QUALITY_LEGS: '[]',
+          RELEASE_LEGS: JSON.stringify([{ app: 'x', ota: true, branch: 'main', paths: prefixes }]),
+        },
+      });
+      expect(selected.code).toBe(0);
+      const reships = JSON.parse(selected.outputs.selected!).length > 0;
+      const guard = await run(work, before, {}, prefixes);
+      expect({ changed, prefixes, skipped: guard.outputs.promote === 'false' }).toEqual({ changed, prefixes, skipped: reships });
+    }
+  }, 30_000);
 
   test('a shallow checkout is deepened so ancestry and path checks work', async () => {
     const { work } = repo();

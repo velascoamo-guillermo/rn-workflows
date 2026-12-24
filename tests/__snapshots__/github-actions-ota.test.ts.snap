@@ -185,24 +185,19 @@ jobs:
             1) skip "$GITHUB_SHA is not on origin/$RNW_BRANCH (history rewritten); skipping promote." ;;
             *) echo "::error::git merge-base failed (exit $rc)"; exit "$rc" ;;
           esac
-          if [ "$RNW_SCOPE" != "none" ]; then
-            SPECS=()
-            ALL=false
-            if [ "$RNW_SCOPE" = "legs" ]; then
-              PATH_LIST=$(jq -r '.[]' <<< "$RNW_PATHS")
-              while IFS= read -r P; do
-                if [ -z "$P" ]; then ALL=true; else SPECS+=(":(top,literal)$P"); fi
-              done <<< "$PATH_LIST"
-            else
-              ALL=true
-            fi
-            if [ "$ALL" = "true" ]; then
-              NEWER=$(git log --format=%H --max-count=1 "$GITHUB_SHA..$TIP")
-            else
-              NEWER=$(git -c core.quotePath=false log --format=%H --max-count=1 "$GITHUB_SHA..$TIP" -- "\${SPECS[@]}")
-            fi
+          if [ "$RNW_SCOPE" = "repo" ]; then
+            NEWER=$(git rev-list --max-count=1 "$GITHUB_SHA..$TIP")
             if [ -n "$NEWER" ]; then
-              skip "A newer commit ($NEWER) on $RNW_BRANCH touches this app's paths; its run re-ships this leg, so skipping promote."
+              skip "A newer commit ($NEWER) is on $RNW_BRANCH; its run re-ships this leg, so skipping promote."
+            fi
+          elif [ "$RNW_SCOPE" = "legs" ]; then
+            # Net diff, like the change detection of the run that would re-ship.
+            HIT=$(git -c core.quotePath=false diff --no-renames --name-only -z "$GITHUB_SHA" "$TIP" \\
+              | jq -Rs --argjson paths "$RNW_PATHS" '. as $changed
+                | ($changed | split("\\u0000") | map(select(length > 0))) as $files
+                | ([$paths[] as $p | $files[] | select($p == "" or startswith($p))] | length > 0)')
+            if [ "$HIT" = "true" ]; then
+              skip "$RNW_BRANCH has newer changes under this app's paths; the run for them re-ships this leg, so skipping promote."
             fi
           fi
           echo "promote=true" >> "$GITHUB_OUTPUT"
@@ -305,24 +300,19 @@ jobs:
             1) skip "$GITHUB_SHA is not on origin/$RNW_BRANCH (history rewritten); skipping promote." ;;
             *) echo "::error::git merge-base failed (exit $rc)"; exit "$rc" ;;
           esac
-          if [ "$RNW_SCOPE" != "none" ]; then
-            SPECS=()
-            ALL=false
-            if [ "$RNW_SCOPE" = "legs" ]; then
-              PATH_LIST=$(jq -r '.[]' <<< "$RNW_PATHS")
-              while IFS= read -r P; do
-                if [ -z "$P" ]; then ALL=true; else SPECS+=(":(top,literal)$P"); fi
-              done <<< "$PATH_LIST"
-            else
-              ALL=true
-            fi
-            if [ "$ALL" = "true" ]; then
-              NEWER=$(git log --format=%H --max-count=1 "$GITHUB_SHA..$TIP")
-            else
-              NEWER=$(git -c core.quotePath=false log --format=%H --max-count=1 "$GITHUB_SHA..$TIP" -- "\${SPECS[@]}")
-            fi
+          if [ "$RNW_SCOPE" = "repo" ]; then
+            NEWER=$(git rev-list --max-count=1 "$GITHUB_SHA..$TIP")
             if [ -n "$NEWER" ]; then
-              skip "A newer commit ($NEWER) on $RNW_BRANCH touches this app's paths; its run re-ships this leg, so skipping promote."
+              skip "A newer commit ($NEWER) is on $RNW_BRANCH; its run re-ships this leg, so skipping promote."
+            fi
+          elif [ "$RNW_SCOPE" = "legs" ]; then
+            # Net diff, like the change detection of the run that would re-ship.
+            HIT=$(git -c core.quotePath=false diff --no-renames --name-only -z "$GITHUB_SHA" "$TIP" \\
+              | jq -Rs --argjson paths "$RNW_PATHS" '. as $changed
+                | ($changed | split("\\u0000") | map(select(length > 0))) as $files
+                | ([$paths[] as $p | $files[] | select($p == "" or startswith($p))] | length > 0)')
+            if [ "$HIT" = "true" ]; then
+              skip "$RNW_BRANCH has newer changes under this app's paths; the run for them re-ships this leg, so skipping promote."
             fi
           fi
           echo "promote=true" >> "$GITHUB_OUTPUT"
@@ -485,24 +475,19 @@ jobs:
             1) skip "$GITHUB_SHA is not on origin/$RNW_BRANCH (history rewritten); skipping promote." ;;
             *) echo "::error::git merge-base failed (exit $rc)"; exit "$rc" ;;
           esac
-          if [ "$RNW_SCOPE" != "none" ]; then
-            SPECS=()
-            ALL=false
-            if [ "$RNW_SCOPE" = "legs" ]; then
-              PATH_LIST=$(jq -r '.[]' <<< "$RNW_PATHS")
-              while IFS= read -r P; do
-                if [ -z "$P" ]; then ALL=true; else SPECS+=(":(top,literal)$P"); fi
-              done <<< "$PATH_LIST"
-            else
-              ALL=true
-            fi
-            if [ "$ALL" = "true" ]; then
-              NEWER=$(git log --format=%H --max-count=1 "$GITHUB_SHA..$TIP")
-            else
-              NEWER=$(git -c core.quotePath=false log --format=%H --max-count=1 "$GITHUB_SHA..$TIP" -- "\${SPECS[@]}")
-            fi
+          if [ "$RNW_SCOPE" = "repo" ]; then
+            NEWER=$(git rev-list --max-count=1 "$GITHUB_SHA..$TIP")
             if [ -n "$NEWER" ]; then
-              skip "A newer commit ($NEWER) on $RNW_BRANCH touches this app's paths; its run re-ships this leg, so skipping promote."
+              skip "A newer commit ($NEWER) is on $RNW_BRANCH; its run re-ships this leg, so skipping promote."
+            fi
+          elif [ "$RNW_SCOPE" = "legs" ]; then
+            # Net diff, like the change detection of the run that would re-ship.
+            HIT=$(git -c core.quotePath=false diff --no-renames --name-only -z "$GITHUB_SHA" "$TIP" \\
+              | jq -Rs --argjson paths "$RNW_PATHS" '. as $changed
+                | ($changed | split("\\u0000") | map(select(length > 0))) as $files
+                | ([$paths[] as $p | $files[] | select($p == "" or startswith($p))] | length > 0)')
+            if [ "$HIT" = "true" ]; then
+              skip "$RNW_BRANCH has newer changes under this app's paths; the run for them re-ships this leg, so skipping promote."
             fi
           fi
           echo "promote=true" >> "$GITHUB_OUTPUT"
@@ -670,24 +655,19 @@ jobs:
             1) skip "$GITHUB_SHA is not on origin/$RNW_BRANCH (history rewritten); skipping promote." ;;
             *) echo "::error::git merge-base failed (exit $rc)"; exit "$rc" ;;
           esac
-          if [ "$RNW_SCOPE" != "none" ]; then
-            SPECS=()
-            ALL=false
-            if [ "$RNW_SCOPE" = "legs" ]; then
-              PATH_LIST=$(jq -r '.[]' <<< "$RNW_PATHS")
-              while IFS= read -r P; do
-                if [ -z "$P" ]; then ALL=true; else SPECS+=(":(top,literal)$P"); fi
-              done <<< "$PATH_LIST"
-            else
-              ALL=true
-            fi
-            if [ "$ALL" = "true" ]; then
-              NEWER=$(git log --format=%H --max-count=1 "$GITHUB_SHA..$TIP")
-            else
-              NEWER=$(git -c core.quotePath=false log --format=%H --max-count=1 "$GITHUB_SHA..$TIP" -- "\${SPECS[@]}")
-            fi
+          if [ "$RNW_SCOPE" = "repo" ]; then
+            NEWER=$(git rev-list --max-count=1 "$GITHUB_SHA..$TIP")
             if [ -n "$NEWER" ]; then
-              skip "A newer commit ($NEWER) on $RNW_BRANCH touches this app's paths; its run re-ships this leg, so skipping promote."
+              skip "A newer commit ($NEWER) is on $RNW_BRANCH; its run re-ships this leg, so skipping promote."
+            fi
+          elif [ "$RNW_SCOPE" = "legs" ]; then
+            # Net diff, like the change detection of the run that would re-ship.
+            HIT=$(git -c core.quotePath=false diff --no-renames --name-only -z "$GITHUB_SHA" "$TIP" \\
+              | jq -Rs --argjson paths "$RNW_PATHS" '. as $changed
+                | ($changed | split("\\u0000") | map(select(length > 0))) as $files
+                | ([$paths[] as $p | $files[] | select($p == "" or startswith($p))] | length > 0)')
+            if [ "$HIT" = "true" ]; then
+              skip "$RNW_BRANCH has newer changes under this app's paths; the run for them re-ships this leg, so skipping promote."
             fi
           fi
           echo "promote=true" >> "$GITHUB_OUTPUT"

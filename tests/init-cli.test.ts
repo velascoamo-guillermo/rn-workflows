@@ -91,6 +91,37 @@ describe('init --yes (non-interactive CLI)', () => {
     }
   });
 
+  describe('staging iOS export method follows the distribution (#70)', () => {
+    function stagingExport(distribution: string): { exportMethod?: string; output: string } {
+      const dir = makeDir();
+      try {
+        const output = runInit(dir, ['--distribution', distribution, '--profiles', 'staging']);
+        const config = yaml.load(readFileSync(join(dir, 'rn-workflows.yml'), 'utf8')) as {
+          build: Record<string, { ios?: { exportMethod?: string } }>;
+        };
+        return { exportMethod: config.build.staging?.ios?.exportMethod, output };
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+
+    test('testflight exports app-store (App Store Connect rejects ad-hoc builds)', () => {
+      expect(stagingExport('testflight').exportMethod).toBe('app-store');
+    });
+
+    test('firebase keeps ad-hoc, without the TestFlight warning', () => {
+      const { exportMethod, output } = stagingExport('firebase');
+      expect(exportMethod).toBe('ad-hoc');
+      expect(output).not.toContain('Firebase App Distribution testers cannot install');
+    });
+
+    test('firebase+testflight exports app-store and warns that Firebase iOS installs need ad-hoc', () => {
+      const { exportMethod, output } = stagingExport('firebase+testflight');
+      expect(exportMethod).toBe('app-store');
+      expect(output).toContain('Firebase App Distribution testers cannot install');
+    });
+  });
+
   test('rejects an invalid --ci with a clear error and non-zero exit', () => {
     const dir = makeDir();
     try {

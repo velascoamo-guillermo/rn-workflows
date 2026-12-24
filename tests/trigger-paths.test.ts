@@ -9,7 +9,7 @@ import { loadConfig } from '../src/config/parser';
 import { generateGithubActions } from '../src/generators/github-actions';
 import { generateMatrixWorkflow } from '../src/generators/github-matrix';
 import { pathsFilterPattern, triggerPathPrefixes } from '../src/generators/github-shared';
-import { parseWorkflow } from './helpers/run-step';
+import { getStep, parseWorkflow, type WorkflowStep } from './helpers/run-step';
 
 const otaAll = loadConfig(resolve(import.meta.dir, 'fixtures', 'ota-e2e-all.yml'));
 const extraPaths = ['packages/kit/**', 'tsconfig.base', 'docs?/**', '!packages/kit/README.md'];
@@ -41,5 +41,30 @@ describe('trigger path prefixes', () => {
     const expected = (self: string): string[] => triggerPathPrefixes('apps/foo', extraPaths, self);
     expect(on.push.paths).toEqual(expected('.github/workflows/rn-foo-production.yml').map(pathsFilterPattern));
     expect(legs[0]!.paths).toEqual(expected('.github/workflows/rn-release-matrix.yml'));
+  });
+});
+
+describe('smart workflow promote guard scope', () => {
+  const guards = (content: string): WorkflowStep[] => [
+    getStep(content, 'ota-ios', 'fresh'),
+    getStep(content, 'native-ios', 'ota-fresh'),
+  ];
+
+  test('with appDir the guard is scoped to the prefixes on.push.paths is built from', () => {
+    const config = { ...otaAll, extraPaths };
+    const content = generateGithubActions(config, { appDir: 'apps/foo', appSlug: 'foo', scheme: 'Foo' })[0]!.content;
+    const prefixes = triggerPathPrefixes('apps/foo', extraPaths, '.github/workflows/rn-foo-production.yml');
+    for (const step of guards(content)) {
+      expect(step.env?.RNW_SCOPE).toBe('legs');
+      expect(JSON.parse(step.env!.RNW_PATHS!)).toEqual(prefixes);
+    }
+  });
+
+  test('without appDir there is no paths filter, so the scope is the whole repo', () => {
+    const content = generateGithubActions({ ...otaAll, extraPaths }, { scheme: 'Foo' })[0]!.content;
+    for (const step of guards(content)) {
+      expect(step.env?.RNW_SCOPE).toBe('repo');
+      expect(step.env?.RNW_PATHS).toBeUndefined();
+    }
   });
 });

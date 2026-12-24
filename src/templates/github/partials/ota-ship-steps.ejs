@@ -7,7 +7,8 @@
   Locals: job, idPrefix (step id prefix; also the update-id prefix), gate
   (bare `if:` condition ANDed into every step), toolchain (bool: select
   Xcode / set up the JDK here; the native job already did). Uses top-level
-  branch (the profile branch).
+  branch (the profile branch),
+  guardScope ('legs' with a paths filter, else 'repo') and guardPaths.
 -%>
 <%- include('ota-package-steps', { platform: job.platform }) -%>
 <% if (job.e2e) { -%>
@@ -24,7 +25,7 @@
 <% } -%>
 <%- include(`e2e-binary-${job.platform}`, { e2e: job.e2e, hashExpr: job.hashExpr, setupJava: toolchain, restore: true }) -%>
 <%- include(`maestro-${job.platform}`, { e2e: job.e2e, guard: true, selfHosted: job.selfHosted, pkgPrefix: idPrefix }) -%>
-<%- include('promote-guard-step', { stepId: `${idPrefix}fresh`, branchExpr: yamlScalar(branch), gate, scope: 'repo' }) -%>
+<%- include('promote-guard-step', { stepId: `${idPrefix}fresh`, branchExpr: yamlScalar(branch), gate, scope: guardScope, pathsExpr: guardPaths }) -%>
 <%- include('ota-upload-step', { stepId: `${idPrefix}promote`, stepName: 'Promote OTA update to production channel', gate: joinIf(gate, `steps.${idPrefix}fresh.outputs.promote == 'true'`), hashExpr: job.hashExpr }) -%>
 <% } else { -%>
 <%- include('promote-guard-step', { stepId: `${idPrefix}fresh-direct`, branchExpr: yamlScalar(branch), gate, scope: 'none' }) -%>

@@ -362,3 +362,27 @@ test('single source: every matrix leg guard path set equals its change-detection
   expect(getStep(matrixShared, 'ota', 'fresh').env?.RNW_PATHS).toBe('${{ toJSON(matrix.paths) }}');
   expect(getStep(matrixShared, 'native', 'ota-fresh').env?.RNW_PATHS).toBe('${{ toJSON(matrix.paths) }}');
 });
+
+describe('smart per-app (appDir) promote guard', () => {
+  const content = generateGithubActions(otaAll, { appDir: 'apps/alpha', appSlug: 'alpha', scheme: 'Alpha' })[0]!.content;
+  const step = getStep(content, 'ota-ios', 'fresh');
+  const run = (work: string, sha: string) =>
+    runStep(step, {
+      cwd: work,
+      env: { ...(step.env as Record<string, string>), RNW_BRANCH: 'main', GITHUB_REF: 'refs/heads/main', GITHUB_SHA: sha },
+    });
+
+  test('newer push outside the paths filter never re-runs this app → promote', async () => {
+    const { work } = repo();
+    const sha = commit(work, 'apps/alpha/a.ts', '1');
+    commit(work, 'apps/beta/b.ts', '1');
+    expect((await run(work, sha)).outputs.promote).toBe('true');
+  });
+
+  test('newer push inside the app dir → skip', async () => {
+    const { work } = repo();
+    const sha = commit(work, 'apps/alpha/a.ts', '1');
+    commit(work, 'apps/alpha/b.ts', '1');
+    expect((await run(work, sha)).outputs.promote).toBe('false');
+  });
+});

@@ -138,6 +138,7 @@ export function generateGithubActions(
       ? 'github/workflow-smart.ejs'
       : 'github/workflow.ejs';
 
+    const prefixes = triggerPathPrefixes(appDir, extraPaths, templateData.selfPath);
     const content = renderTemplate(templateName, {
       ...templateData,
       ...(profile.ota
@@ -145,7 +146,10 @@ export function generateGithubActions(
             otaServer: yamlScalar(profile.ota.server),
             otaChannel: yamlScalar(profile.ota.channel),
             expoCli: expoCliFor(packageManager),
-            pathPatterns: triggerPathPrefixes(appDir, extraPaths, templateData.selfPath).map(pathsFilterPattern),
+            pathPatterns: prefixes.map(pathsFilterPattern),
+            // Without appDir there is no paths filter: any push re-runs the pipeline.
+            guardScope: appDir ? 'legs' : 'repo',
+            guardPaths: yamlScalar(JSON.stringify(prefixes)),
             projectType: config.project.type,
             maestroVersion: MAESTRO_VERSION,
             emulatorRunnerVersion: EMULATOR_RUNNER_VERSION,

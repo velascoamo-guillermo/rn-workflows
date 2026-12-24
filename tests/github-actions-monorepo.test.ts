@@ -188,7 +188,7 @@ describe('generateGithubActions in a monorepo', () => {
       expect(parsed.defaults).toBeUndefined();
       expect(parsed.on.push.paths).toEqual([
         'apps/mobile/**',
-        '.github/workflows/rn-mobile-production.yml',
+        '.github/workflows/rn-mobile-production.yml**',
       ]);
     });
 
@@ -199,7 +199,7 @@ describe('generateGithubActions in a monorepo', () => {
       expect(parsed.on.push.paths).toEqual([
         'apps/mobile/**',
         'packages/shared/**',
-        '.github/workflows/rn-mobile-production.yml',
+        '.github/workflows/rn-mobile-production.yml**',
       ]);
     });
 

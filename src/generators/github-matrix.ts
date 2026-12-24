@@ -12,6 +12,7 @@ import {
   legConcurrencyGroup,
   nativeTagPrefix,
   runsOnFor,
+  triggerPathPrefixes,
   type LegRef,
   type RunsOn,
 } from './github-shared.ts';
@@ -111,15 +112,6 @@ interface QualityLeg {
 /** GitHub Actions matrix values must never be empty — root apps run in '.'. */
 function legDir(dir: string): string {
   return dir === '' ? '.' : dir;
-}
-
-/**
- * Git-root-relative prefix for a path glob: everything before the first glob
- * metacharacter (`packages/**` → `packages/`). Over-selects, never misses.
- */
-function globPrefix(glob: string): string {
-  const cut = glob.search(/[*?[{]/);
-  return cut === -1 ? glob : glob.slice(0, cut);
 }
 
 function qualityLegs(apps: MatrixApp[]): QualityLeg[] {
@@ -240,11 +232,7 @@ function renderOtaMode(
 
   for (const app of apps) {
     const scheme = resolveScheme(app.config, app.scheme);
-    const paths = [
-      app.dir === '' ? '' : `${app.dir}/`,
-      ...(app.config.extraPaths ?? []).filter((p) => !p.startsWith('!')).map(globPrefix),
-      selfPath,
-    ];
+    const paths = triggerPathPrefixes(app.dir, app.config.extraPaths ?? [], selfPath);
     const env = JSON.stringify(app.config.env ?? {});
 
     for (const [profileName, profile] of Object.entries(app.config.build)) {

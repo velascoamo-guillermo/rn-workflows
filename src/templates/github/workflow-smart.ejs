@@ -9,11 +9,9 @@ on:
     branches: [<%= branch %>]
 <% if (appDir) { -%>
     paths:
-      - '<%- yamlSingleQuoted(appDir) %>/**'
-<% for (const extraPath of extraPaths) { -%>
-      - '<%- yamlSingleQuoted(extraPath) %>'
+<% for (const pattern of pathPatterns) { -%>
+      - '<%- yamlSingleQuoted(pattern) %>'
 <% } -%>
-      - '<%- yamlSingleQuoted(selfPath) %>'
 <% } -%>
 
 permissions:

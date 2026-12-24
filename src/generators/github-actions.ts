@@ -8,8 +8,10 @@ import {
   isSelfHosted,
   legConcurrencyGroup,
   nativeTagPrefix,
+  pathsFilterPattern,
   renderRunsOn,
   runsOnFor,
+  triggerPathPrefixes,
 } from './github-shared.ts';
 import { resolveScheme, type GeneratedFile } from './fastlane.ts';
 
@@ -143,6 +145,7 @@ export function generateGithubActions(
             otaServer: yamlScalar(profile.ota.server),
             otaChannel: yamlScalar(profile.ota.channel),
             expoCli: expoCliFor(packageManager),
+            pathPatterns: triggerPathPrefixes(appDir, extraPaths, templateData.selfPath).map(pathsFilterPattern),
             projectType: config.project.type,
             maestroVersion: MAESTRO_VERSION,
             emulatorRunnerVersion: EMULATOR_RUNNER_VERSION,

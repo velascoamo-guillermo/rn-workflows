@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import yaml from 'js-yaml';
 import { detectPackageManager } from '../src/utils/package-manager.ts';
+import { generateGithubActions } from '../src/generators/github-actions.ts';
+import type { Config } from '../src/config/schema.ts';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -103,4 +105,47 @@ describe('single-app generate in a monorepo with the lockfile at the git root (#
     const { root } = generate('yarn.lock');
     expect(setupNodeStep(root)['cache-dependency-path']).toBe('yarn.lock');
   });
+});
+
+describe('cache-dependency-path follows lockfileDirFromRoot in every template (#72 review)', () => {
+  const base = { type: 'expo' as const, bundleId: 'com.test.app', packageName: 'com.test.app' };
+  const configs: Record<string, Config> = {
+    plain: {
+      project: base,
+      ci: 'github-actions',
+      build: { staging: { platform: 'all', distribution: 'firebase' } },
+    },
+    ota: {
+      project: base,
+      ci: 'github-actions',
+      build: {
+        production: {
+          platform: 'all',
+          distribution: 'store',
+          android: { buildType: 'aab' },
+          ota: { server: 'https://ota.myapp.com', channel: 'production' },
+        },
+      },
+    },
+  };
+
+  for (const [kind, config] of Object.entries(configs)) {
+    test(`${kind} workflow: every setup-node step caches the root lockfile`, () => {
+      const [file] = generateGithubActions(config, {
+        packageManager: 'yarn',
+        appDir: 'apps/mobile',
+        appSlug: 'mobile',
+        lockfileDirFromRoot: '',
+      });
+      const wf = yaml.load(file!.content) as {
+        jobs: Record<string, { steps: { uses?: string; with?: Record<string, unknown> }[] }>;
+      };
+      const paths = Object.values(wf.jobs)
+        .flatMap((job) => job.steps)
+        .filter((s) => s.uses?.startsWith('actions/setup-node'))
+        .map((s) => s.with?.['cache-dependency-path']);
+      expect(paths.length).toBeGreaterThan(0);
+      expect(new Set(paths)).toEqual(new Set(['yarn.lock']));
+    });
+  }
 });

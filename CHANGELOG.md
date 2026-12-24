@@ -60,7 +60,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Single-app `generate` in a monorepo detects the package manager from the
   git root too: lockfile in the app dir, then at the root, then the
   `packageManager` field, then yarn. setup-node's `cache-dependency-path`
-  points at the lockfile actually found (#72).
+  points at the lockfile actually found, OTA workflows included. `generate
+  --matrix` also falls back to the `packageManager` field when no lockfile
+  is found (#72).
 
 ### Known limitations
 

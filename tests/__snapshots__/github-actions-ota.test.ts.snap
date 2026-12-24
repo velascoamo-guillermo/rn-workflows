@@ -129,12 +129,14 @@ jobs:
 
       - name: Export JS bundle (android)
         id: export
+        if: github.ref_type != 'tag'
         env:
           RNW_PLATFORM: android
         run: yarn expo export --platform "$RNW_PLATFORM" --output-dir dist
 
       - name: Package bundle
         id: package
+        if: github.ref_type != 'tag'
         run: |
           set -euo pipefail
           yarn expo config --type public --json > dist/expoconfig.json
@@ -144,6 +146,7 @@ jobs:
 
       - name: Compute update id
         id: update-id
+        if: github.ref_type != 'tag'
         run: |
           set -euo pipefail
           UPDATE_ID=$(node -e 'const h = require("crypto").createHash("sha256").update(require("fs").readFileSync("dist/metadata.json")).digest("hex"); console.log([h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join("-"))')
@@ -151,6 +154,7 @@ jobs:
 
       - name: Check this commit is safe to promote
         id: fresh-direct
+        if: github.ref_type != 'tag'
         env:
           RNW_BRANCH: main
           RNW_SCOPE: none
@@ -203,7 +207,7 @@ jobs:
           echo "promote=true" >> "$GITHUB_OUTPUT"
       - name: Upload OTA update
         id: upload
-        if: steps.fresh-direct.outputs.promote == 'true'
+        if: github.ref_type != 'tag' && steps.fresh-direct.outputs.promote == 'true'
         env:
           RNW_OTA_SERVER: 'https://ota.myapp.com'
           RNW_CHANNEL: production
@@ -244,12 +248,14 @@ jobs:
 
       - name: Export JS bundle (ios)
         id: export
+        if: github.ref_type != 'tag'
         env:
           RNW_PLATFORM: ios
         run: yarn expo export --platform "$RNW_PLATFORM" --output-dir dist
 
       - name: Package bundle
         id: package
+        if: github.ref_type != 'tag'
         run: |
           set -euo pipefail
           yarn expo config --type public --json > dist/expoconfig.json
@@ -259,6 +265,7 @@ jobs:
 
       - name: Compute update id
         id: update-id
+        if: github.ref_type != 'tag'
         run: |
           set -euo pipefail
           UPDATE_ID=$(node -e 'const h = require("crypto").createHash("sha256").update(require("fs").readFileSync("dist/metadata.json")).digest("hex"); console.log([h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join("-"))')
@@ -266,6 +273,7 @@ jobs:
 
       - name: Check this commit is safe to promote
         id: fresh-direct
+        if: github.ref_type != 'tag'
         env:
           RNW_BRANCH: main
           RNW_SCOPE: none
@@ -318,7 +326,7 @@ jobs:
           echo "promote=true" >> "$GITHUB_OUTPUT"
       - name: Upload OTA update
         id: upload
-        if: steps.fresh-direct.outputs.promote == 'true'
+        if: github.ref_type != 'tag' && steps.fresh-direct.outputs.promote == 'true'
         env:
           RNW_OTA_SERVER: 'https://ota.myapp.com'
           RNW_CHANNEL: production
@@ -415,14 +423,14 @@ jobs:
 
       - name: Export JS bundle (android)
         id: ota-export
-        if: steps.recheck.outputs.exists == 'true'
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag'
         env:
           RNW_PLATFORM: android
         run: yarn expo export --platform "$RNW_PLATFORM" --output-dir dist
 
       - name: Package bundle
         id: ota-package
-        if: steps.recheck.outputs.exists == 'true'
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag'
         run: |
           set -euo pipefail
           yarn expo config --type public --json > dist/expoconfig.json
@@ -432,7 +440,7 @@ jobs:
 
       - name: Compute update id
         id: ota-update-id
-        if: steps.recheck.outputs.exists == 'true'
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag'
         run: |
           set -euo pipefail
           UPDATE_ID=$(node -e 'const h = require("crypto").createHash("sha256").update(require("fs").readFileSync("dist/metadata.json")).digest("hex"); console.log([h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join("-"))')
@@ -440,7 +448,7 @@ jobs:
 
       - name: Check this commit is safe to promote
         id: ota-fresh-direct
-        if: steps.recheck.outputs.exists == 'true'
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag'
         env:
           RNW_BRANCH: main
           RNW_SCOPE: none
@@ -493,7 +501,7 @@ jobs:
           echo "promote=true" >> "$GITHUB_OUTPUT"
       - name: Upload OTA update
         id: ota-upload
-        if: steps.recheck.outputs.exists == 'true' && steps.ota-fresh-direct.outputs.promote == 'true'
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag' && steps.ota-fresh-direct.outputs.promote == 'true'
         env:
           RNW_OTA_SERVER: 'https://ota.myapp.com'
           RNW_CHANNEL: production
@@ -595,14 +603,14 @@ jobs:
 
       - name: Export JS bundle (ios)
         id: ota-export
-        if: steps.recheck.outputs.exists == 'true'
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag'
         env:
           RNW_PLATFORM: ios
         run: yarn expo export --platform "$RNW_PLATFORM" --output-dir dist
 
       - name: Package bundle
         id: ota-package
-        if: steps.recheck.outputs.exists == 'true'
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag'
         run: |
           set -euo pipefail
           yarn expo config --type public --json > dist/expoconfig.json
@@ -612,7 +620,7 @@ jobs:
 
       - name: Compute update id
         id: ota-update-id
-        if: steps.recheck.outputs.exists == 'true'
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag'
         run: |
           set -euo pipefail
           UPDATE_ID=$(node -e 'const h = require("crypto").createHash("sha256").update(require("fs").readFileSync("dist/metadata.json")).digest("hex"); console.log([h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join("-"))')
@@ -620,7 +628,7 @@ jobs:
 
       - name: Check this commit is safe to promote
         id: ota-fresh-direct
-        if: steps.recheck.outputs.exists == 'true'
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag'
         env:
           RNW_BRANCH: main
           RNW_SCOPE: none
@@ -673,7 +681,7 @@ jobs:
           echo "promote=true" >> "$GITHUB_OUTPUT"
       - name: Upload OTA update
         id: ota-upload
-        if: steps.recheck.outputs.exists == 'true' && steps.ota-fresh-direct.outputs.promote == 'true'
+        if: steps.recheck.outputs.exists == 'true' && github.ref_type != 'tag' && steps.ota-fresh-direct.outputs.promote == 'true'
         env:
           RNW_OTA_SERVER: 'https://ota.myapp.com'
           RNW_CHANNEL: production

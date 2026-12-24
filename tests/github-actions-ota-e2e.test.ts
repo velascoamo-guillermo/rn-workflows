@@ -108,7 +108,7 @@ describe('ota-<p> with e2e: package → upload(staging) → binary → guard →
         key: `rnw-e2e-production-${p}-staging-\${{ needs.fingerprint.outputs.${p}_hash }}`,
       });
       for (const id of ['e2e-prebuild', 'e2e-patch', 'e2e-build', 'e2e-save']) {
-        expect({ id, if: job.steps.find(byId(id))!.if }).toEqual({ id, if: "steps.e2e-cache.outputs.cache-hit != 'true'" });
+        expect({ id, if: job.steps.find(byId(id))!.if }).toEqual({ id, if: "github.ref_type != 'tag' && steps.e2e-cache.outputs.cache-hit != 'true'" });
       }
     });
   }
